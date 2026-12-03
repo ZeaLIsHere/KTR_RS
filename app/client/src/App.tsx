@@ -1,7 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "./components/AppShell";
 import { IncidentsProvider } from "./context/IncidentsContext";
-import { AntreanPage } from "./pages/AntreanPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { LaporPage } from "./pages/LaporPage";
 import { OverviewPage } from "./pages/OverviewPage";
@@ -24,7 +23,7 @@ export function App() {
                   <Route path="/satpam" element={<SatpamPage />} />
                   <Route path="/patroli" element={<PatroliPage />} />
                   <Route path="/dashboard" element={<DashboardPage />} />
-                  <Route path="/antrean" element={<AntreanPage />} />
+                  <Route path="/antrean" element={<Navigate to="/patroli" replace />} />
                   <Route path="/qr-poster" element={<QrPosterPage />} />
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>

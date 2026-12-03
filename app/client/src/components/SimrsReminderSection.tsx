@@ -16,7 +16,7 @@ const KANAL_LIST = [
   "SMS Pengingat Jadwal Kontrol",
 ];
 
-export function AntreanPage() {
+export function SimrsReminderSection() {
   const [reminders, setReminders] = useState<SimrsReminder[]>([]);
   const [poli, setPoli] = useState(POLI_LIST[0]);
   const [kanal, setKanal] = useState(KANAL_LIST[0]);
@@ -47,16 +47,12 @@ export function AntreanPage() {
   }
 
   return (
-    <div>
-      <div className="page-header">
-        <h1 className="page-title">Pengingat SIMRS</h1>
-      </div>
-
+    <div style={{ marginTop: 20 }}>
       <div className="grid-2" style={{ marginBottom: 20 }}>
         <div className="card">
           <h2 className="card-title">
             <CalendarCheck size={16} strokeWidth={1.5} color="var(--ink-muted)" aria-hidden="true" />
-            Penerbitan tiket antrean &amp; pengingat KTR
+            Penerbitan tiket antrean &amp; pengingat KTR (SIMRS)
           </h2>
           <form className="form-stack" onSubmit={handleRegister}>
             <div className="field">
@@ -109,7 +105,7 @@ export function AntreanPage() {
         <div className="card">
           <h2 className="card-title">
             <MessageSquareText size={16} strokeWidth={1.5} color="var(--ink-muted)" aria-hidden="true" />
-            Pratinjau pesan yang diterima pasien
+            Pratinjau pesan pra-kunjungan pasien
           </h2>
           {lastMessage ? (
             <div className="form-stack" role="status" aria-live="polite">

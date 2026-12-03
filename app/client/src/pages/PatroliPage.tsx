@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ClipboardCheck, HeartHandshake } from "lucide-react";
 import { api } from "../api";
+import { SimrsReminderSection } from "../components/SimrsReminderSection";
 import type { PatrolLog, PkrsReferral, Zone } from "../types";
 
 export function PatroliPage() {
@@ -71,7 +72,7 @@ export function PatroliPage() {
   return (
     <div>
       <div className="page-header">
-        <h1 className="page-title">Patroli &amp; Konseling PKRS</h1>
+        <h1 className="page-title">Patroli, Konseling PKRS &amp; SIMRS</h1>
       </div>
 
       {statusMsg && (
@@ -278,6 +279,8 @@ export function PatroliPage() {
           </div>
         </div>
       </div>
+
+      <SimrsReminderSection />
     </div>
   );
 }

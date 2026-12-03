@@ -3,7 +3,6 @@ import { NavLink } from "react-router-dom";
 import {
   Activity,
   BarChart3,
-  CalendarCheck,
   ClipboardCheck,
   QrCode,
   ShieldAlert,
@@ -22,9 +21,8 @@ const UNIT_LABELS: Record<StaffUnit, { title: string; shift: string }> = {
 const NAV_ITEMS = [
   { to: "/", label: "Dashboard", icon: Activity, showBadge: true },
   { to: "/satpam", label: "Piket keamanan & SLA", icon: ShieldAlert, showBadge: true },
-  { to: "/patroli", label: "Patroli & konseling PKRS", icon: ClipboardCheck, showBadge: false },
+  { to: "/patroli", label: "Patroli, PKRS & SIMRS", icon: ClipboardCheck, showBadge: false },
   { to: "/dashboard", label: "Analitik & audit KTR", icon: BarChart3, showBadge: false },
-  { to: "/antrean", label: "Pengingat SIMRS", icon: CalendarCheck, showBadge: false },
   { to: "/qr-poster", label: "Poster QR zona", icon: QrCode, showBadge: false },
 ];
 
