@@ -8,7 +8,7 @@ import {
   VolumeX,
   Wind,
 } from "lucide-react";
-import { api } from "../api";
+import { api, apiUrl } from "../api";
 import { SourceLabel, StatusBadge, TypeBadge } from "../components/StatusBadge";
 import type { Incident, IncidentStatus, ViolationType, Zone } from "../types";
 
@@ -63,7 +63,7 @@ export function SatpamPage() {
     api.getZones().then((r) => setZones(r.zones)).catch(() => {});
 
     const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
-    const es = new EventSource("/api/stream");
+    const es = new EventSource(apiUrl("/api/stream"));
 
     es.addEventListener("connected", () => setSseConnected(true));
     es.addEventListener("incident:created", (evt) => {

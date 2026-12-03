@@ -13,6 +13,16 @@ function createApp(options = {}) {
 
   const app = express();
   app.disable("x-powered-by");
+  app.use((req, res, next) => {
+    const allowedOrigin = process.env.CORS_ORIGIN || "*";
+    res.setHeader("Access-Control-Allow-Origin", allowedOrigin);
+    res.setHeader("Access-Control-Allow-Methods", "GET,POST,PATCH,OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, x-ktr-token, x-staff-unit");
+    if (req.method === "OPTIONS") {
+      return res.sendStatus(204);
+    }
+    return next();
+  });
   app.use(express.json({ limit: "32kb" }));
 
   app.get("/api/health", (_req, res) => {
@@ -356,7 +366,7 @@ function createApp(options = {}) {
 
 if (require.main === module) {
   const port = Number(process.env.PORT || 3001);
-  const { app } = createApp();
+  const { app } = createApp({ dbPath: process.env.DB_PATH || undefined });
   app.listen(port, "0.0.0.0", () => {
     console.log(`KTR Rumah Sakit API berjalan di http://localhost:${port}`);
   });

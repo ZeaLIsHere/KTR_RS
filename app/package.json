@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "description": "Sistem Pelaporan Anonim dan Pemantauan Kawasan Tanpa Rokok dan Vape Rumah Sakit",
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "scripts": {
     "dev": "concurrently \"node server/index.js\" \"npm --prefix client run dev\"",
     "build": "npm --prefix client run build",

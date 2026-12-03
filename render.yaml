@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: ktr-rs-api
+    runtime: node
+    rootDir: app
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "24.0.0"
+      - key: CORS_ORIGIN
+        value: "*"

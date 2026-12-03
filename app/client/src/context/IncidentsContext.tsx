@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { api } from "../api";
+import { api, apiUrl } from "../api";
 import type { Incident, Zone } from "../types";
 import { summarizeZones, type ZoneAlertSummary } from "../utils/zoneStatus";
 
@@ -58,7 +58,7 @@ export function IncidentsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     refreshActive().catch(() => {});
 
-    const es = new EventSource("/api/stream");
+    const es = new EventSource(apiUrl("/api/stream"));
 
     es.addEventListener("connected", () => {
       setSseConnected(true);
