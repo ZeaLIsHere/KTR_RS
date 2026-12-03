@@ -1,7 +1,9 @@
-import { Suspense, useEffect, useMemo, useRef } from "react";
-import { Canvas, useFrame } from "@react-three/fiber";
-import { OrbitControls, useGLTF, useProgress } from "@react-three/drei";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
+import { Html, OrbitControls, useGLTF, useProgress } from "@react-three/drei";
+import { AlertTriangle, Clock } from "lucide-react";
 import * as THREE from "three";
+import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import type { Zone } from "../types";
 import type { ZoneAlertSummary } from "../utils/zoneStatus";
 
@@ -14,32 +16,136 @@ export interface MappingDiagnostic {
   matchedCount: number;
 }
 
+export interface CameraFocusRequest {
+  zoneId: string | null;
+  seq: number;
+}
+
+interface ZoneAnchor {
+  zoneId: string;
+  center: THREE.Vector3;
+  markerPos: [number, number, number];
+  tooltipPos: [number, number, number];
+}
+
 interface HospitalScene3DProps {
   zones: Zone[];
   zoneSummaries: Map<string, ZoneAlertSummary>;
+  selectedZoneId: string | null;
+  focusRequest: CameraFocusRequest | null;
+  onSelectZone: (zoneId: string) => void;
   onMappingDiagnostic?: (diag: MappingDiagnostic) => void;
 }
 
+const DEFAULT_CAMERA_POS = new THREE.Vector3(21, 16, 21);
+const DEFAULT_TARGET_POS = new THREE.Vector3(0, 1.4, -0.5);
+
 const COLOR_NORMAL = new THREE.Color("#dbe3de");
+const COLOR_SELECTED = new THREE.Color("#b8cabf");
 const COLOR_BLACK = new THREE.Color("#000000");
 const COLOR_BARU = new THREE.Color("#dc2626");
 const COLOR_BARU_EMISSIVE = new THREE.Color("#ef4444");
 const COLOR_DITANGANI = new THREE.Color("#eab308");
 const COLOR_DITANGANI_EMISSIVE = new THREE.Color("#ca8a04");
 
+function CameraRig({
+  anchors,
+  focusRequest,
+  controlsRef,
+}: {
+  anchors: Map<string, ZoneAnchor>;
+  focusRequest: CameraFocusRequest | null;
+  controlsRef: React.RefObject<OrbitControlsImpl | null>;
+}) {
+  const { camera } = useThree();
+  const animatingRef = useRef(false);
+  const desiredTargetRef = useRef(DEFAULT_TARGET_POS.clone());
+  const desiredCamRef = useRef(DEFAULT_CAMERA_POS.clone());
+  const lastSeqRef = useRef(0);
+
+  useEffect(() => {
+    if (!focusRequest || focusRequest.seq === lastSeqRef.current) return;
+    lastSeqRef.current = focusRequest.seq;
+
+    if (!focusRequest.zoneId) {
+      desiredTargetRef.current.copy(DEFAULT_TARGET_POS);
+      desiredCamRef.current.copy(DEFAULT_CAMERA_POS);
+      animatingRef.current = true;
+      return;
+    }
+
+    const anchor = anchors.get(focusRequest.zoneId);
+    if (!anchor) return;
+    desiredTargetRef.current.copy(anchor.center);
+    desiredCamRef.current.set(
+      anchor.center.x + 9.5,
+      anchor.center.y + 9.0,
+      anchor.center.z + 10.5
+    );
+    animatingRef.current = true;
+  }, [focusRequest, anchors]);
+
+  useFrame((_, delta) => {
+    const controls = controlsRef.current;
+    if (!animatingRef.current || !controls) return;
+
+    const alpha = 1 - Math.exp(-5.2 * delta);
+    camera.position.lerp(desiredCamRef.current, alpha);
+    controls.target.lerp(desiredTargetRef.current, alpha);
+    controls.update();
+
+    if (
+      camera.position.distanceTo(desiredCamRef.current) < 0.08 &&
+      controls.target.distanceTo(desiredTargetRef.current) < 0.08
+    ) {
+      camera.position.copy(desiredCamRef.current);
+      controls.target.copy(desiredTargetRef.current);
+      controls.update();
+      animatingRef.current = false;
+    }
+  });
+
+  useEffect(() => {
+    const controls = controlsRef.current;
+    if (!controls) return;
+    const stopAnimation = () => {
+      animatingRef.current = false;
+    };
+    controls.addEventListener("start", stopAnimation);
+    return () => {
+      controls.removeEventListener("start", stopAnimation);
+    };
+  }, [controlsRef]);
+
+  return null;
+}
+
 function ModelContent({
   zones,
   zoneSummaries,
+  selectedZoneId,
+  focusRequest,
+  controlsRef,
+  onSelectZone,
   onMappingDiagnostic,
 }: {
   zones: Zone[];
   zoneSummaries: Map<string, ZoneAlertSummary>;
+  selectedZoneId: string | null;
+  focusRequest: CameraFocusRequest | null;
+  controlsRef: React.RefObject<OrbitControlsImpl | null>;
+  onSelectZone: (zoneId: string) => void;
   onMappingDiagnostic?: (diag: MappingDiagnostic) => void;
 }) {
   const gltf = useGLTF(HOSPITAL_MODEL_URL, DRACO_DECODER_PATH, true);
   const zoneMaterialsRef = useRef<Map<string, THREE.MeshStandardMaterial>>(new Map());
   const summariesRef = useRef(zoneSummaries);
   summariesRef.current = zoneSummaries;
+  const selectedRef = useRef(selectedZoneId);
+  selectedRef.current = selectedZoneId;
+
+  const [hoveredZoneId, setHoveredZoneId] = useState<string | null>(null);
+  const [anchors, setAnchors] = useState<Map<string, ZoneAnchor>>(new Map());
 
   const clonedScene = useMemo(() => {
     return gltf.scene.clone(true);
@@ -53,8 +159,10 @@ function ModelContent({
       }
     }
 
+    clonedScene.updateMatrixWorld(true);
     const foundZoneMeshNames = new Set<string>();
     const matByZoneId = new Map<string, THREE.MeshStandardMaterial>();
+    const anchorMap = new Map<string, ZoneAnchor>();
 
     clonedScene.traverse((obj) => {
       if (!(obj instanceof THREE.Mesh)) return;
@@ -67,10 +175,21 @@ function ModelContent({
             : new THREE.MeshStandardMaterial({ color: COLOR_NORMAL, roughness: 0.5, metalness: 0.08 });
         obj.material = baseMat;
         matByZoneId.set(zoneSlug, baseMat);
+
+        const box = new THREE.Box3().setFromObject(obj);
+        const center = new THREE.Vector3();
+        box.getCenter(center);
+        anchorMap.set(zoneSlug, {
+          zoneId: zoneSlug,
+          center,
+          markerPos: [center.x, box.max.y + 0.65, center.z],
+          tooltipPos: [center.x, box.max.y + 1.35, center.z],
+        });
       }
     });
 
     zoneMaterialsRef.current = matByZoneId;
+    setAnchors(anchorMap);
 
     const missingInModel: string[] = [];
     for (const [meshName, z] of expectedMeshByZoneId.entries()) {
@@ -100,6 +219,7 @@ function ModelContent({
     });
 
     return () => {
+      document.body.style.cursor = "auto";
       for (const mat of matByZoneId.values()) {
         mat.dispose();
       }
@@ -110,6 +230,7 @@ function ModelContent({
   useFrame(({ clock }) => {
     const pulse = 0.5 + 0.5 * Math.sin(clock.elapsedTime * 5.5);
     const summaries = summariesRef.current;
+    const selectedId = selectedRef.current;
 
     for (const [zoneId, mat] of zoneMaterialsRef.current.entries()) {
       const summary = summaries.get(zoneId);
@@ -123,6 +244,10 @@ function ModelContent({
         mat.color.copy(COLOR_DITANGANI);
         mat.emissive.copy(COLOR_DITANGANI_EMISSIVE);
         mat.emissiveIntensity = 0.24;
+      } else if (zoneId === selectedId) {
+        mat.color.copy(COLOR_SELECTED);
+        mat.emissive.copy(COLOR_BLACK);
+        mat.emissiveIntensity = 0;
       } else {
         mat.color.copy(COLOR_NORMAL);
         mat.emissive.copy(COLOR_BLACK);
@@ -131,7 +256,96 @@ function ModelContent({
     }
   });
 
-  return <primitive object={clonedScene} />;
+  const handlePointerOver = useCallback((e: ThreeEvent<PointerEvent>) => {
+    if (!(e.object instanceof THREE.Mesh) || !e.object.name.startsWith("zone_")) return;
+    e.stopPropagation();
+    const zoneId = e.object.name.slice("zone_".length);
+    setHoveredZoneId(zoneId);
+    document.body.style.cursor = "pointer";
+  }, []);
+
+  const handlePointerOut = useCallback((e: ThreeEvent<PointerEvent>) => {
+    if (!(e.object instanceof THREE.Mesh) || !e.object.name.startsWith("zone_")) return;
+    setHoveredZoneId((prev) => (prev === e.object.name.slice("zone_".length) ? null : prev));
+    document.body.style.cursor = "auto";
+  }, []);
+
+  const handleClick = useCallback(
+    (e: ThreeEvent<MouseEvent>) => {
+      if (!(e.object instanceof THREE.Mesh) || !e.object.name.startsWith("zone_")) return;
+      e.stopPropagation();
+      const zoneId = e.object.name.slice("zone_".length);
+      onSelectZone(zoneId);
+    },
+    [onSelectZone]
+  );
+
+  const hoveredSummary = hoveredZoneId ? zoneSummaries.get(hoveredZoneId) : undefined;
+  const hoveredAnchor = hoveredZoneId ? anchors.get(hoveredZoneId) : undefined;
+
+  return (
+    <>
+      <CameraRig anchors={anchors} focusRequest={focusRequest} controlsRef={controlsRef} />
+      <primitive
+        object={clonedScene}
+        onPointerOver={handlePointerOver}
+        onPointerOut={handlePointerOut}
+        onClick={handleClick}
+      />
+
+      {Array.from(anchors.values()).map((anchor) => {
+        const summary = zoneSummaries.get(anchor.zoneId);
+        if (!summary || summary.activeCount === 0) return null;
+        const isBaru = summary.criticalStatus === "baru";
+
+        return (
+          <Html
+            key={`marker-${anchor.zoneId}`}
+            position={anchor.markerPos}
+            center
+            zIndexRange={[10, 0]}
+          >
+            <button
+              type="button"
+              onClick={() => onSelectZone(anchor.zoneId)}
+              className={`scene-zone-pin ${isBaru ? "is-baru" : "is-ditangani"}`}
+              aria-label={`${summary.zone.nama}: ${isBaru ? "Baru" : "Ditangani"} (${summary.activeCount} laporan)`}
+            >
+              {isBaru ? (
+                <AlertTriangle size={12} strokeWidth={2} aria-hidden="true" />
+              ) : (
+                <Clock size={12} strokeWidth={2} aria-hidden="true" />
+              )}
+              <span>
+                {summary.zone.nama} · {isBaru ? "Baru" : "Ditangani"} ({summary.activeCount})
+              </span>
+            </button>
+          </Html>
+        );
+      })}
+
+      {hoveredZoneId && hoveredAnchor && hoveredSummary && (
+        <Html
+          position={hoveredAnchor.tooltipPos}
+          center
+          zIndexRange={[20, 0]}
+          style={{ pointerEvents: "none" }}
+        >
+          <div className="scene-hover-tooltip">
+            <div style={{ fontWeight: 600 }}>{hoveredSummary.zone.nama}</div>
+            <div style={{ fontSize: 11, color: "var(--ink-secondary)" }}>
+              {hoveredSummary.zone.lantai} ·{" "}
+              {hoveredSummary.criticalStatus === "baru"
+                ? `Baru (${hoveredSummary.activeCount})`
+                : hoveredSummary.criticalStatus === "ditangani"
+                  ? `Ditangani (${hoveredSummary.activeCount})`
+                  : "Normal"}
+            </div>
+          </div>
+        </Html>
+      )}
+    </>
+  );
 }
 
 function LoadingOverlay() {
@@ -156,8 +370,13 @@ function LoadingOverlay() {
 export function HospitalScene3D({
   zones,
   zoneSummaries,
+  selectedZoneId,
+  focusRequest,
+  onSelectZone,
   onMappingDiagnostic,
 }: HospitalScene3DProps) {
+  const controlsRef = useRef<OrbitControlsImpl | null>(null);
+
   return (
     <div className="scene-3d-viewport">
       <Canvas
@@ -182,11 +401,16 @@ export function HospitalScene3D({
           <ModelContent
             zones={zones}
             zoneSummaries={zoneSummaries}
+            selectedZoneId={selectedZoneId}
+            focusRequest={focusRequest}
+            controlsRef={controlsRef}
+            onSelectZone={onSelectZone}
             onMappingDiagnostic={onMappingDiagnostic}
           />
         </Suspense>
 
         <OrbitControls
+          ref={controlsRef}
           makeDefault
           enableDamping
           dampingFactor={0.08}

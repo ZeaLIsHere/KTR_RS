@@ -1,16 +1,68 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, Building2, QrCode, ShieldAlert, ShieldCheck } from "lucide-react";
-import { HospitalScene3D, type MappingDiagnostic } from "../components/HospitalScene3D";
+import {
+  AlertTriangle,
+  Building2,
+  CheckCircle2,
+  Clock,
+  Crosshair,
+  QrCode,
+  RotateCcw,
+  ShieldAlert,
+  ShieldCheck,
+} from "lucide-react";
+import { ActiveIncidentsList } from "../components/ActiveIncidentsList";
+import {
+  HospitalScene3D,
+  type CameraFocusRequest,
+  type MappingDiagnostic,
+} from "../components/HospitalScene3D";
+import { ZoneDetailPanel } from "../components/ZoneDetailPanel";
 import { useIncidents } from "../context/IncidentsContext";
+import type { Incident } from "../types";
 
 export function OverviewPage() {
-  const { zones, zoneSummaries, sseConnected, activeIncidents } = useIncidents();
+  const { zones, zoneSummaries, sseConnected, activeIncidents, lastNewIncident, newIncidentSeq } =
+    useIncidents();
   const [diagnostic, setDiagnostic] = useState<MappingDiagnostic | null>(null);
+  const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null);
+  const [autoFocusEnabled, setAutoFocusEnabled] = useState(true);
+  const [focusRequest, setFocusRequest] = useState<CameraFocusRequest | null>(null);
 
   const handleDiagnostic = useCallback((diag: MappingDiagnostic) => {
     setDiagnostic(diag);
   }, []);
+
+  const triggerFocus = useCallback((zoneId: string | null) => {
+    setFocusRequest((prev) => ({ zoneId, seq: (prev?.seq ?? 0) + 1 }));
+  }, []);
+
+  useEffect(() => {
+    if (!autoFocusEnabled || !lastNewIncident?.zone_id || newIncidentSeq === 0) return;
+    setSelectedZoneId(lastNewIncident.zone_id);
+    triggerFocus(lastNewIncident.zone_id);
+  }, [newIncidentSeq, lastNewIncident, autoFocusEnabled, triggerFocus]);
+
+  const handleSelectZone = useCallback(
+    (zoneId: string) => {
+      setSelectedZoneId(zoneId);
+      triggerFocus(zoneId);
+    },
+    [triggerFocus]
+  );
+
+  const handleSelectIncident = useCallback(
+    (inc: Incident) => {
+      const targetZoneId = inc.zone_id || inc.kode_zona.toLowerCase().replace(/_/g, "-");
+      setSelectedZoneId(targetZoneId);
+      triggerFocus(targetZoneId);
+    },
+    [triggerFocus]
+  );
+
+  const selectedZone = selectedZoneId
+    ? zones.find((z) => z.zone_id === selectedZoneId) ?? null
+    : null;
 
   const hasMappingMismatch =
     diagnostic !== null &&
@@ -65,16 +117,83 @@ export function OverviewPage() {
         </div>
       )}
 
-      <div className="card" style={{ marginBottom: 20 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 14, flexWrap: "wrap" }}>
-          <h2 className="card-title" style={{ margin: 0 }}>
-            <Building2 size={16} strokeWidth={1.5} color="var(--ink-muted)" aria-hidden="true" />
-            Denah 3D Kawasan Tanpa Rokok Rumah Sakit
-          </h2>
-          <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", fontSize: 12.5 }}>
-            <span style={{ color: activeIncidents.length > 0 ? "var(--danger-text)" : "var(--ok-text)", fontWeight: 500 }}>
-              {activeIncidents.length} laporan aktif
-            </span>
+      <div className="dashboard-3d-grid" style={{ marginBottom: 20 }}>
+        <div className="card">
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: 12,
+              marginBottom: 14,
+              flexWrap: "wrap",
+            }}
+          >
+            <h2 className="card-title" style={{ margin: 0 }}>
+              <Building2 size={16} strokeWidth={1.5} color="var(--ink-muted)" aria-hidden="true" />
+              Denah 3D Kawasan Tanpa Rokok Rumah Sakit
+            </h2>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <button
+                type="button"
+                className={`btn ${autoFocusEnabled ? "btn-primary" : "btn-secondary"}`}
+                style={{ minHeight: 32, padding: "4px 10px", fontSize: 12.5 }}
+                onClick={() => setAutoFocusEnabled((v) => !v)}
+                aria-pressed={autoFocusEnabled}
+              >
+                <Crosshair size={14} strokeWidth={1.6} aria-hidden="true" />
+                {autoFocusEnabled ? "Auto-fokus: Aktif" : "Auto-fokus: Nonaktif"}
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ minHeight: 32, padding: "4px 10px", fontSize: 12.5 }}
+                onClick={() => {
+                  setSelectedZoneId(null);
+                  triggerFocus(null);
+                }}
+              >
+                <RotateCcw size={14} strokeWidth={1.6} aria-hidden="true" />
+                Reset kamera
+              </button>
+            </div>
+          </div>
+
+          <HospitalScene3D
+            zones={zones}
+            zoneSummaries={zoneSummaries}
+            selectedZoneId={selectedZoneId}
+            focusRequest={focusRequest}
+            onSelectZone={handleSelectZone}
+            onMappingDiagnostic={handleDiagnostic}
+          />
+
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: 12,
+              marginTop: 12,
+              fontSize: 12.5,
+              color: "var(--ink-secondary)",
+              flexWrap: "wrap",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                <CheckCircle2 size={14} color="var(--ok-text)" aria-hidden="true" />
+                Normal
+              </span>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                <AlertTriangle size={14} color="var(--danger-text)" aria-hidden="true" />
+                Baru (merah berkedip)
+              </span>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                <Clock size={14} color="var(--warn-text)" aria-hidden="true" />
+                Ditangani (kuning)
+              </span>
+            </div>
             {diagnostic && zones.length > 0 && (
               <span className="mono" style={{ color: "var(--ink-muted)" }}>
                 {diagnostic.matchedCount}/{zones.length} zona terpetakan
@@ -82,11 +201,21 @@ export function OverviewPage() {
             )}
           </div>
         </div>
-        <HospitalScene3D
-          zones={zones}
-          zoneSummaries={zoneSummaries}
-          onMappingDiagnostic={handleDiagnostic}
-        />
+
+        <div className="dashboard-side-stack">
+          {selectedZone && (
+            <ZoneDetailPanel
+              zone={selectedZone}
+              summary={zoneSummaries.get(selectedZone.zone_id)}
+              onClose={() => setSelectedZoneId(null)}
+            />
+          )}
+          <ActiveIncidentsList
+            incidents={activeIncidents}
+            selectedZoneId={selectedZoneId}
+            onSelectIncident={handleSelectIncident}
+          />
+        </div>
       </div>
 
       <div className="card">
@@ -123,11 +252,20 @@ export function OverviewPage() {
                     <td style={{ whiteSpace: "nowrap" }}>{z.lantai}</td>
                     <td style={{ whiteSpace: "nowrap", fontWeight: 500 }}>
                       {status === "baru" ? (
-                        <span style={{ color: "var(--danger-text)" }}>Baru ({count})</span>
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: 6, color: "var(--danger-text)" }}>
+                          <AlertTriangle size={14} aria-hidden="true" />
+                          Baru ({count})
+                        </span>
                       ) : status === "ditangani" ? (
-                        <span style={{ color: "var(--warn-text)" }}>Ditangani ({count})</span>
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: 6, color: "var(--warn-text)" }}>
+                          <Clock size={14} aria-hidden="true" />
+                          Ditangani ({count})
+                        </span>
                       ) : (
-                        <span style={{ color: "var(--ok-text)" }}>Normal</span>
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: 6, color: "var(--ok-text)" }}>
+                          <CheckCircle2 size={14} aria-hidden="true" />
+                          Normal
+                        </span>
                       )}
                     </td>
                     <td>
@@ -136,13 +274,23 @@ export function OverviewPage() {
                         : "QR anonim + patroli staf"}
                     </td>
                     <td>
-                      <Link
-                        to={`/lapor?zona=${encodeURIComponent(z.kode)}`}
-                        className="btn btn-secondary"
-                        style={{ minHeight: 32, padding: "4px 12px", fontSize: 12.5, whiteSpace: "nowrap" }}
-                      >
-                        Form lapor zona
-                      </Link>
+                      <div style={{ display: "flex", gap: 8 }}>
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          style={{ minHeight: 32, padding: "4px 10px", fontSize: 12.5, whiteSpace: "nowrap" }}
+                          onClick={() => handleSelectZone(z.zone_id)}
+                        >
+                          Fokus 3D
+                        </button>
+                        <Link
+                          to={`/lapor?zona=${encodeURIComponent(z.kode)}`}
+                          className="btn btn-secondary"
+                          style={{ minHeight: 32, padding: "4px 10px", fontSize: 12.5, whiteSpace: "nowrap" }}
+                        >
+                          Form QR
+                        </Link>
+                      </div>
                     </td>
                   </tr>
                 );
