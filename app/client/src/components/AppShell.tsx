@@ -10,8 +10,7 @@ import {
   Lock,
   Unlock,
 } from "lucide-react";
-
-type StaffUnit = "KEAMANAN" | "PKRS_KEBERSIHAN" | "TIM_KTR" | "SIMRS";
+import { useIncidents, type StaffUnit } from "../context/IncidentsContext";
 
 const UNIT_LABELS: Record<StaffUnit, { title: string; shift: string }> = {
   KEAMANAN: { title: "Regu Piket Keamanan", shift: "Pos Utama" },
@@ -21,19 +20,22 @@ const UNIT_LABELS: Record<StaffUnit, { title: string; shift: string }> = {
 };
 
 const NAV_ITEMS = [
-  { to: "/", label: "Dashboard", icon: Activity },
-  { to: "/satpam", label: "Piket keamanan & SLA", icon: ShieldAlert },
-  { to: "/patroli", label: "Patroli & konseling PKRS", icon: ClipboardCheck },
-  { to: "/dashboard", label: "Analitik & audit KTR", icon: BarChart3 },
-  { to: "/antrean", label: "Pengingat SIMRS", icon: CalendarCheck },
-  { to: "/qr-poster", label: "Poster QR zona", icon: QrCode },
+  { to: "/", label: "Dashboard", icon: Activity, showBadge: true },
+  { to: "/satpam", label: "Piket keamanan & SLA", icon: ShieldAlert, showBadge: true },
+  { to: "/patroli", label: "Patroli & konseling PKRS", icon: ClipboardCheck, showBadge: false },
+  { to: "/dashboard", label: "Analitik & audit KTR", icon: BarChart3, showBadge: false },
+  { to: "/antrean", label: "Pengingat SIMRS", icon: CalendarCheck, showBadge: false },
+  { to: "/qr-poster", label: "Poster QR zona", icon: QrCode, showBadge: false },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const [unit, setUnit] = useState<StaffUnit>("KEAMANAN");
+  const { unit, setUnit, activeIncidents } = useIncidents();
   const [locked, setLocked] = useState(false);
   const [pinInput, setPinInput] = useState("");
   const [pinError, setPinError] = useState("");
+
+  const activeCount = activeIncidents.length;
+  const hasCriticalAlert = activeIncidents.some((i) => i.status_3d === "baru" || i.status === "OPEN");
 
   function handleUnlock(e: React.FormEvent) {
     e.preventDefault();
@@ -67,7 +69,15 @@ export function AppShell({ children }: { children: ReactNode }) {
                 className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}
               >
                 <Icon size={16} strokeWidth={1.5} aria-hidden="true" />
-                <span>{item.label}</span>
+                <span style={{ flex: 1 }}>{item.label}</span>
+                {item.showBadge && activeCount > 0 && (
+                  <span
+                    className={`nav-count-badge ${hasCriticalAlert ? "is-critical" : "is-warn"}`}
+                    aria-label={`${activeCount} laporan aktif`}
+                  >
+                    {activeCount}
+                  </span>
+                )}
               </NavLink>
             );
           })}
@@ -122,7 +132,15 @@ export function AppShell({ children }: { children: ReactNode }) {
               className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}
               style={{ whiteSpace: "nowrap" }}
             >
-              {item.label}
+              <span>{item.label}</span>
+              {item.showBadge && activeCount > 0 && (
+                <span
+                  className={`nav-count-badge ${hasCriticalAlert ? "is-critical" : "is-warn"}`}
+                  aria-label={`${activeCount} laporan aktif`}
+                >
+                  {activeCount}
+                </span>
+              )}
             </NavLink>
           ))}
         </nav>

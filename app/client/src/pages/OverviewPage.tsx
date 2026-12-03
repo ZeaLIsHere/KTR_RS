@@ -1,25 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { Link } from "react-router-dom";
 import { AlertTriangle, Building2, QrCode, ShieldAlert, ShieldCheck } from "lucide-react";
-import { api } from "../api";
 import { HospitalScene3D, type MappingDiagnostic } from "../components/HospitalScene3D";
-import type { Zone } from "../types";
+import { useIncidents } from "../context/IncidentsContext";
 
 export function OverviewPage() {
-  const [zones, setZones] = useState<Zone[]>([]);
-  const [error, setError] = useState("");
+  const { zones, zoneSummaries, sseConnected, activeIncidents } = useIncidents();
   const [diagnostic, setDiagnostic] = useState<MappingDiagnostic | null>(null);
-
-  useEffect(() => {
-    api
-      .getZones()
-      .then((z) => {
-        setZones(z.zones);
-      })
-      .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : "Gagal memuat daftar zona KTR rumah sakit.");
-      });
-  }, []);
 
   const handleDiagnostic = useCallback((diag: MappingDiagnostic) => {
     setDiagnostic(diag);
@@ -33,7 +20,23 @@ export function OverviewPage() {
     <div>
       <div className="page-header">
         <h1 className="page-title">Dashboard</h1>
-        <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+          <span
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+              fontSize: 13,
+              color: sseConnected ? "var(--ink-secondary)" : "var(--warn-text)",
+            }}
+          >
+            <span
+              className="live-dot"
+              style={{ color: sseConnected ? "var(--ok-text)" : "var(--warn-text)" }}
+              aria-hidden="true"
+            />
+            {sseConnected ? "Real-time aktif" : "Menghubungkan..."}
+          </span>
           <Link to="/lapor?zona=POLI_ANAK_L1" className="btn btn-primary">
             <QrCode size={16} strokeWidth={1.5} aria-hidden="true" />
             Buka kanal laporan QR
@@ -44,12 +47,6 @@ export function OverviewPage() {
           </Link>
         </div>
       </div>
-
-      {error && (
-        <div className="alert-box alert-danger" role="alert" style={{ marginBottom: 16 }}>
-          {error}
-        </div>
-      )}
 
       {hasMappingMismatch && diagnostic && (
         <div className="alert-box alert-warn" role="alert" style={{ marginBottom: 16 }}>
@@ -74,13 +71,22 @@ export function OverviewPage() {
             <Building2 size={16} strokeWidth={1.5} color="var(--ink-muted)" aria-hidden="true" />
             Denah 3D Kawasan Tanpa Rokok Rumah Sakit
           </h2>
-          {diagnostic && zones.length > 0 && (
-            <span className="mono" style={{ fontSize: 12, color: "var(--ink-muted)" }}>
-              {diagnostic.matchedCount}/{zones.length} zona terpetakan
+          <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", fontSize: 12.5 }}>
+            <span style={{ color: activeIncidents.length > 0 ? "var(--danger-text)" : "var(--ok-text)", fontWeight: 500 }}>
+              {activeIncidents.length} laporan aktif
             </span>
-          )}
+            {diagnostic && zones.length > 0 && (
+              <span className="mono" style={{ color: "var(--ink-muted)" }}>
+                {diagnostic.matchedCount}/{zones.length} zona terpetakan
+              </span>
+            )}
+          </div>
         </div>
-        <HospitalScene3D zones={zones} onMappingDiagnostic={handleDiagnostic} />
+        <HospitalScene3D
+          zones={zones}
+          zoneSummaries={zoneSummaries}
+          onMappingDiagnostic={handleDiagnostic}
+        />
       </div>
 
       <div className="card">
@@ -96,39 +102,51 @@ export function OverviewPage() {
                 <th>ID mesh 3D</th>
                 <th>Lokasi layanan</th>
                 <th>Lantai</th>
-                <th>Klasifikasi</th>
+                <th>Status zona</th>
                 <th>Metode deteksi</th>
                 <th>Aksi cepat</th>
               </tr>
             </thead>
             <tbody>
-              {zones.map((z) => (
-                <tr key={z.kode}>
-                  <td className="mono">{z.kode}</td>
-                  <td className="mono" style={{ color: "var(--ink-secondary)" }}>
-                    zone_{z.zone_id}
-                  </td>
-                  <td style={{ fontWeight: 500 }}>{z.nama}</td>
-                  <td style={{ whiteSpace: "nowrap" }}>{z.lantai}</td>
-                  <td style={{ color: z.prioritas ? "var(--accent)" : "var(--ink-secondary)", fontWeight: z.prioritas ? 500 : 400 }}>
-                    {z.kategori}
-                  </td>
-                  <td>
-                    {z.sensor_aktif
-                      ? "QR anonim + sensor PM2.5/VOC non-kamera"
-                      : "QR anonim + patroli staf"}
-                  </td>
-                  <td>
-                    <Link
-                      to={`/lapor?zona=${encodeURIComponent(z.kode)}`}
-                      className="btn btn-secondary"
-                      style={{ minHeight: 32, padding: "4px 12px", fontSize: 12.5, whiteSpace: "nowrap" }}
-                    >
-                      Form lapor zona
-                    </Link>
-                  </td>
-                </tr>
-              ))}
+              {zones.map((z) => {
+                const summary = zoneSummaries.get(z.zone_id);
+                const status = summary?.criticalStatus ?? "selesai";
+                const count = summary?.activeCount ?? 0;
+
+                return (
+                  <tr key={z.kode}>
+                    <td className="mono">{z.kode}</td>
+                    <td className="mono" style={{ color: "var(--ink-secondary)" }}>
+                      zone_{z.zone_id}
+                    </td>
+                    <td style={{ fontWeight: 500 }}>{z.nama}</td>
+                    <td style={{ whiteSpace: "nowrap" }}>{z.lantai}</td>
+                    <td style={{ whiteSpace: "nowrap", fontWeight: 500 }}>
+                      {status === "baru" ? (
+                        <span style={{ color: "var(--danger-text)" }}>Baru ({count})</span>
+                      ) : status === "ditangani" ? (
+                        <span style={{ color: "var(--warn-text)" }}>Ditangani ({count})</span>
+                      ) : (
+                        <span style={{ color: "var(--ok-text)" }}>Normal</span>
+                      )}
+                    </td>
+                    <td>
+                      {z.sensor_aktif
+                        ? "QR anonim + sensor PM2.5/VOC non-kamera"
+                        : "QR anonim + patroli staf"}
+                    </td>
+                    <td>
+                      <Link
+                        to={`/lapor?zona=${encodeURIComponent(z.kode)}`}
+                        className="btn btn-secondary"
+                        style={{ minHeight: 32, padding: "4px 12px", fontSize: 12.5, whiteSpace: "nowrap" }}
+                      >
+                        Form lapor zona
+                      </Link>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

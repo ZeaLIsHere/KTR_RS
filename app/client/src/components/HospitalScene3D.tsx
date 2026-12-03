@@ -1,8 +1,9 @@
 import { Suspense, useEffect, useMemo, useRef } from "react";
-import { Canvas } from "@react-three/fiber";
+import { Canvas, useFrame } from "@react-three/fiber";
 import { OrbitControls, useGLTF, useProgress } from "@react-three/drei";
 import * as THREE from "three";
 import type { Zone } from "../types";
+import type { ZoneAlertSummary } from "../utils/zoneStatus";
 
 export const HOSPITAL_MODEL_URL = "/models/rs-ktr.glb";
 export const DRACO_DECODER_PATH = "/draco/gltf/";
@@ -15,18 +16,30 @@ export interface MappingDiagnostic {
 
 interface HospitalScene3DProps {
   zones: Zone[];
+  zoneSummaries: Map<string, ZoneAlertSummary>;
   onMappingDiagnostic?: (diag: MappingDiagnostic) => void;
 }
 
+const COLOR_NORMAL = new THREE.Color("#dbe3de");
+const COLOR_BLACK = new THREE.Color("#000000");
+const COLOR_BARU = new THREE.Color("#dc2626");
+const COLOR_BARU_EMISSIVE = new THREE.Color("#ef4444");
+const COLOR_DITANGANI = new THREE.Color("#eab308");
+const COLOR_DITANGANI_EMISSIVE = new THREE.Color("#ca8a04");
+
 function ModelContent({
   zones,
+  zoneSummaries,
   onMappingDiagnostic,
 }: {
   zones: Zone[];
+  zoneSummaries: Map<string, ZoneAlertSummary>;
   onMappingDiagnostic?: (diag: MappingDiagnostic) => void;
 }) {
   const gltf = useGLTF(HOSPITAL_MODEL_URL, DRACO_DECODER_PATH, true);
-  const clonedMaterialsRef = useRef<THREE.Material[]>([]);
+  const zoneMaterialsRef = useRef<Map<string, THREE.MeshStandardMaterial>>(new Map());
+  const summariesRef = useRef(zoneSummaries);
+  summariesRef.current = zoneSummaries;
 
   const clonedScene = useMemo(() => {
     return gltf.scene.clone(true);
@@ -41,21 +54,23 @@ function ModelContent({
     }
 
     const foundZoneMeshNames = new Set<string>();
-    const clonedMats: THREE.Material[] = [];
+    const matByZoneId = new Map<string, THREE.MeshStandardMaterial>();
 
     clonedScene.traverse((obj) => {
       if (!(obj instanceof THREE.Mesh)) return;
       if (obj.name.startsWith("zone_")) {
         foundZoneMeshNames.add(obj.name);
-        if (obj.material instanceof THREE.Material) {
-          const clonedMat = obj.material.clone();
-          obj.material = clonedMat;
-          clonedMats.push(clonedMat);
-        }
+        const zoneSlug = obj.name.slice("zone_".length);
+        const baseMat =
+          obj.material instanceof THREE.MeshStandardMaterial
+            ? obj.material.clone()
+            : new THREE.MeshStandardMaterial({ color: COLOR_NORMAL, roughness: 0.5, metalness: 0.08 });
+        obj.material = baseMat;
+        matByZoneId.set(zoneSlug, baseMat);
       }
     });
 
-    clonedMaterialsRef.current = clonedMats;
+    zoneMaterialsRef.current = matByZoneId;
 
     const missingInModel: string[] = [];
     for (const [meshName, z] of expectedMeshByZoneId.entries()) {
@@ -85,12 +100,36 @@ function ModelContent({
     });
 
     return () => {
-      for (const mat of clonedMaterialsRef.current) {
+      for (const mat of matByZoneId.values()) {
         mat.dispose();
       }
-      clonedMaterialsRef.current = [];
+      zoneMaterialsRef.current = new Map();
     };
   }, [clonedScene, zones, onMappingDiagnostic]);
+
+  useFrame(({ clock }) => {
+    const pulse = 0.5 + 0.5 * Math.sin(clock.elapsedTime * 5.5);
+    const summaries = summariesRef.current;
+
+    for (const [zoneId, mat] of zoneMaterialsRef.current.entries()) {
+      const summary = summaries.get(zoneId);
+      const status = summary?.criticalStatus ?? "selesai";
+
+      if (status === "baru") {
+        mat.color.copy(COLOR_BARU);
+        mat.emissive.copy(COLOR_BARU_EMISSIVE);
+        mat.emissiveIntensity = 0.28 + pulse * 0.62;
+      } else if (status === "ditangani") {
+        mat.color.copy(COLOR_DITANGANI);
+        mat.emissive.copy(COLOR_DITANGANI_EMISSIVE);
+        mat.emissiveIntensity = 0.24;
+      } else {
+        mat.color.copy(COLOR_NORMAL);
+        mat.emissive.copy(COLOR_BLACK);
+        mat.emissiveIntensity = 0;
+      }
+    }
+  });
 
   return <primitive object={clonedScene} />;
 }
@@ -114,7 +153,11 @@ function LoadingOverlay() {
   );
 }
 
-export function HospitalScene3D({ zones, onMappingDiagnostic }: HospitalScene3DProps) {
+export function HospitalScene3D({
+  zones,
+  zoneSummaries,
+  onMappingDiagnostic,
+}: HospitalScene3DProps) {
   return (
     <div className="scene-3d-viewport">
       <Canvas
@@ -136,7 +179,11 @@ export function HospitalScene3D({ zones, onMappingDiagnostic }: HospitalScene3DP
         <gridHelper args={[36, 18, "#c7ccc7", "#e0e2dd"]} position={[0, -0.32, 0]} />
 
         <Suspense fallback={null}>
-          <ModelContent zones={zones} onMappingDiagnostic={onMappingDiagnostic} />
+          <ModelContent
+            zones={zones}
+            zoneSummaries={zoneSummaries}
+            onMappingDiagnostic={onMappingDiagnostic}
+          />
         </Suspense>
 
         <OrbitControls
