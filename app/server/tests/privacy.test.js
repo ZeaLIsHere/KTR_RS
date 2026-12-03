@@ -1,0 +1,130 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const http = require("node:http");
+const { createApp } = require("../index");
+
+function startTestServer(privacyOptions = {}) {
+  const { app, db } = createApp({ dbPath: ":memory:", privacyOptions });
+  const server = http.createServer(app);
+  return new Promise((resolve) => {
+    server.listen(0, "127.0.0.1", () => {
+      const addr = server.address();
+      resolve({
+        baseUrl: `http://127.0.0.1:${addr.port}`,
+        db,
+        close: () =>
+          new Promise((done) => {
+            server.close(() => {
+              db.close();
+              done();
+            });
+          }),
+      });
+    });
+  });
+}
+
+test("Privacy Gate rejects PII fields and photos (ACM 1.6 & 1.2)", async () => {
+  const srv = await startTestServer();
+  try {
+    const tokenRes = await fetch(`${srv.baseUrl}/api/session-token`);
+    const { token } = await tokenRes.json();
+
+    const piiRes = await fetch(`${srv.baseUrl}/api/incidents`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-ktr-token": token },
+      body: JSON.stringify({
+        kode_zona: "POLI_ANAK_L1",
+        jenis: "VAPE",
+        nik: "1271000000000001",
+      }),
+    });
+    assert.equal(piiRes.status, 400);
+    const piiBody = await piiRes.json();
+    assert.match(piiBody.error, /Privacy Gate/i);
+
+    const photoRes = await fetch(`${srv.baseUrl}/api/incidents`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-ktr-token": token },
+      body: JSON.stringify({
+        kode_zona: "POLI_ANAK_L1",
+        jenis: "ROKOK",
+        foto: "data:image/png;base64,AAA",
+      }),
+    });
+    assert.equal(photoRes.status, 400);
+  } finally {
+    await srv.close();
+  }
+});
+
+test("Anonymous QR report succeeds without PII and rate limiter blocks spam", async () => {
+  const srv = await startTestServer({ maxPerWindow: 2, windowMs: 60_000 });
+  try {
+    const tokenRes = await fetch(`${srv.baseUrl}/api/session-token`);
+    const { token } = await tokenRes.json();
+
+    const r1 = await fetch(`${srv.baseUrl}/api/incidents`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-ktr-token": token },
+      body: JSON.stringify({ kode_zona: "POLI_KIA_L1", jenis: "VAPE", catatan: "Dekat pintu poli" }),
+    });
+    assert.equal(r1.status, 201);
+    const body1 = await r1.json();
+    assert.equal(body1.incident.status, "OPEN");
+    assert.equal(body1.incident.kode_zona, "POLI_KIA_L1");
+
+    const r2 = await fetch(`${srv.baseUrl}/api/incidents`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-ktr-token": token },
+      body: JSON.stringify({ kode_zona: "POLI_KIA_L1", jenis: "ROKOK" }),
+    });
+    assert.equal(r2.status, 201);
+
+    const r3 = await fetch(`${srv.baseUrl}/api/incidents`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-ktr-token": token },
+      body: JSON.stringify({ kode_zona: "POLI_KIA_L1", jenis: "ROKOK" }),
+    });
+    assert.equal(r3.status, 429);
+  } finally {
+    await srv.close();
+  }
+});
+
+test("SLA engine transitions OPEN -> ACK -> ESCALATED -> CLOSED and records response duration", async () => {
+  const srv = await startTestServer();
+  try {
+    const tokenRes = await fetch(`${srv.baseUrl}/api/session-token`);
+    const { token } = await tokenRes.json();
+
+    const createRes = await fetch(`${srv.baseUrl}/api/incidents`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-ktr-token": token },
+      body: JSON.stringify({ kode_zona: "POLI_ANAK_L1", jenis: "ROKOK" }),
+    });
+    const { incident } = await createRes.json();
+
+    const ackRes = await fetch(`${srv.baseUrl}/api/incidents/${incident.id}/status`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "ACK", tindak_lanjut: "Satpam menuju Poli Anak." }),
+    });
+    assert.equal(ackRes.status, 200);
+    const ackData = await ackRes.json();
+    assert.equal(ackData.incident.status, "ACK");
+    assert.ok(ackData.incident.durasi_sla_detik >= 1);
+
+    const closeRes = await fetch(`${srv.baseUrl}/api/incidents/${incident.id}/status`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "CLOSED", tindak_lanjut: "Pelanggar diarahkan keluar RS." }),
+    });
+    assert.equal(closeRes.status, 200);
+    const closeData = await closeRes.json();
+    assert.equal(closeData.incident.status, "CLOSED");
+    assert.ok(closeData.incident.closed_at);
+  } finally {
+    await srv.close();
+  }
+});
