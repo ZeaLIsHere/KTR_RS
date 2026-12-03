@@ -1,36 +1,38 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  ArrowRight,
-  CalendarCheck,
-  ClipboardCheck,
-  QrCode,
-  ShieldAlert,
-  ShieldCheck,
-} from "lucide-react";
+import { AlertTriangle, Building2, QrCode, ShieldAlert, ShieldCheck } from "lucide-react";
 import { api } from "../api";
-import type { AnalyticsResponse, Zone } from "../types";
+import { HospitalScene3D, type MappingDiagnostic } from "../components/HospitalScene3D";
+import type { Zone } from "../types";
 
 export function OverviewPage() {
-  const [analytics, setAnalytics] = useState<AnalyticsResponse | null>(null);
   const [zones, setZones] = useState<Zone[]>([]);
   const [error, setError] = useState("");
+  const [diagnostic, setDiagnostic] = useState<MappingDiagnostic | null>(null);
 
   useEffect(() => {
-    Promise.all([api.getAnalytics(), api.getZones()])
-      .then(([a, z]) => {
-        setAnalytics(a);
+    api
+      .getZones()
+      .then((z) => {
         setZones(z.zones);
       })
       .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : "Gagal memuat ringkasan operasional.");
+        setError(err instanceof Error ? err.message : "Gagal memuat daftar zona KTR rumah sakit.");
       });
   }, []);
+
+  const handleDiagnostic = useCallback((diag: MappingDiagnostic) => {
+    setDiagnostic(diag);
+  }, []);
+
+  const hasMappingMismatch =
+    diagnostic !== null &&
+    (diagnostic.missingInModel.length > 0 || diagnostic.unregisteredMeshes.length > 0);
 
   return (
     <div>
       <div className="page-header">
-        <h1 className="page-title">Ringkasan Sistem</h1>
+        <h1 className="page-title">Dashboard</h1>
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
           <Link to="/lapor?zona=POLI_ANAK_L1" className="btn btn-primary">
             <QrCode size={16} strokeWidth={1.5} aria-hidden="true" />
@@ -49,80 +51,36 @@ export function OverviewPage() {
         </div>
       )}
 
-      <div className="grid-4" style={{ marginBottom: 20 }}>
-        <div className="metric-tile">
-          <div className="metric-label">Kepatuhan SLA (&le; 5 menit)</div>
-          <div className="metric-value">{analytics ? `${analytics.summary.slaCompliancePct}%` : "—"}</div>
-          <div className="metric-sub">
-            Rata-rata respons {analytics ? `${analytics.summary.avgSlaSeconds} detik` : "—"}
+      {hasMappingMismatch && diagnostic && (
+        <div className="alert-box alert-warn" role="alert" style={{ marginBottom: 16 }}>
+          <AlertTriangle size={16} strokeWidth={1.5} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true" />
+          <div>
+            <div style={{ fontWeight: 600, marginBottom: 4 }}>
+              Peringatan pemetaan zona 3D (GLB &harr; Database)
+            </div>
+            {diagnostic.missingInModel.length > 0 && (
+              <div>Lokasi DB tanpa mesh GLB: {diagnostic.missingInModel.join(", ")}</div>
+            )}
+            {diagnostic.unregisteredMeshes.length > 0 && (
+              <div>Mesh GLB belum terdaftar di DB: {diagnostic.unregisteredMeshes.join(", ")}</div>
+            )}
           </div>
         </div>
-        <div className="metric-tile">
-          <div className="metric-label">Insiden aktif saat ini</div>
-          <div className="metric-value">{analytics ? analytics.summary.insidenAktif : "—"}</div>
-          <div className="metric-sub">
-            Total tercatat {analytics ? analytics.summary.totalInsiden : "—"} kejadian
-          </div>
-        </div>
-        <div className="metric-tile">
-          <div className="metric-label">Pengingat antrean SIMRS</div>
-          <div className="metric-value">{analytics ? analytics.summary.totalPengingatSimrs : "—"}</div>
-          <div className="metric-sub">100% tiket memuat pesan KTR</div>
-        </div>
-        <div className="metric-tile">
-          <div className="metric-label">Rujukan konseling PKRS</div>
-          <div className="metric-value">{analytics ? analytics.summary.totalRujukanPkrs : "—"}</div>
-          <div className="metric-sub">
-            Dari {analytics ? analytics.summary.totalSkriningPkrs : "—"} skrining keluarga
-          </div>
-        </div>
-      </div>
+      )}
 
-      <div className="grid-3" style={{ marginBottom: 20 }}>
-        <div className="card">
-          <h2 className="card-title">
-            <CalendarCheck size={16} strokeWidth={1.5} color="var(--ink-muted)" aria-hidden="true" />
-            Pengingat pra-kunjungan SIMRS
+      <div className="card" style={{ marginBottom: 20 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 14, flexWrap: "wrap" }}>
+          <h2 className="card-title" style={{ margin: 0 }}>
+            <Building2 size={16} strokeWidth={1.5} color="var(--ink-muted)" aria-hidden="true" />
+            Denah 3D Kawasan Tanpa Rokok Rumah Sakit
           </h2>
-          <p style={{ margin: "0 0 16px", fontSize: 13.5, color: "var(--ink-secondary)" }}>
-            Menyisipkan pemberitahuan KTR 100% bebas rokok dan vape pada tiket pendaftaran daring dan
-            jadwal kontrol Poli KIA maupun Poli Anak.
-          </p>
-          <Link to="/antrean" className="btn btn-secondary">
-            Kelola antrean
-            <ArrowRight size={16} strokeWidth={1.5} aria-hidden="true" />
-          </Link>
+          {diagnostic && zones.length > 0 && (
+            <span className="mono" style={{ fontSize: 12, color: "var(--ink-muted)" }}>
+              {diagnostic.matchedCount}/{zones.length} zona terpetakan
+            </span>
+          )}
         </div>
-
-        <div className="card">
-          <h2 className="card-title">
-            <QrCode size={16} strokeWidth={1.5} color="var(--ink-muted)" aria-hidden="true" />
-            Pelaporan QR Code anonim
-          </h2>
-          <p style={{ margin: "0 0 16px", fontSize: 13.5, color: "var(--ink-secondary)" }}>
-            Pengunjung memindai QR Code lokasi tanpa login dan tanpa foto wajah. Laporan melewati
-            Privacy Gate menuju piket satpam secara instan.
-          </p>
-          <Link to="/qr-poster" className="btn btn-secondary">
-            Cetak poster QR
-            <ArrowRight size={16} strokeWidth={1.5} aria-hidden="true" />
-          </Link>
-        </div>
-
-        <div className="card">
-          <h2 className="card-title">
-            <ClipboardCheck size={16} strokeWidth={1.5} color="var(--ink-muted)" aria-hidden="true" />
-            Patroli, eskalasi &amp; PKRS
-          </h2>
-          <p style={{ margin: "0 0 16px", fontSize: 13.5, color: "var(--ink-secondary)" }}>
-            Pencatatan patroli petugas kebersihan, alur eskalasi 4 tahap satpam, rujukan berhenti merokok,
-            dan peta zona rawan bulanan.
-          </p>
-          <Link to="/patroli" className="btn btn-secondary">
-            Input patroli &amp; PKRS
-            <ArrowRight size={16} strokeWidth={1.5} aria-hidden="true" />
-          </Link>
-        </div>
+        <HospitalScene3D zones={zones} onMappingDiagnostic={handleDiagnostic} />
       </div>
 
       <div className="card">
@@ -135,6 +93,7 @@ export function OverviewPage() {
             <thead>
               <tr>
                 <th>Kode zona</th>
+                <th>ID mesh 3D</th>
                 <th>Lokasi layanan</th>
                 <th>Lantai</th>
                 <th>Klasifikasi</th>
@@ -146,6 +105,9 @@ export function OverviewPage() {
               {zones.map((z) => (
                 <tr key={z.kode}>
                   <td className="mono">{z.kode}</td>
+                  <td className="mono" style={{ color: "var(--ink-secondary)" }}>
+                    zone_{z.zone_id}
+                  </td>
                   <td style={{ fontWeight: 500 }}>{z.nama}</td>
                   <td style={{ whiteSpace: "nowrap" }}>{z.lantai}</td>
                   <td style={{ color: z.prioritas ? "var(--accent)" : "var(--ink-secondary)", fontWeight: z.prioritas ? 500 : 400 }}>

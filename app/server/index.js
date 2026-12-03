@@ -51,16 +51,29 @@ function createApp(options = {}) {
   });
 
   app.get("/api/incidents", (_req, res) => {
-    const incidents = db
+    const rows = db
       .prepare(
-        `SELECT i.*, z.nama AS nama_zona, z.lantai, z.kategori
+        `SELECT i.*, z.nama AS nama_zona, z.lantai, z.lantai_num, z.kategori, z.zone_id
          FROM incidents i
          JOIN zones z ON z.kode = i.kode_zona
          ORDER BY i.created_at DESC
          LIMIT 100`
       )
       .all();
-    res.json({ incidents });
+    res.json({ incidents: rows.map(slaEngine.enrichIncident) });
+  });
+
+  app.get("/api/incidents/active", (_req, res) => {
+    const rows = db
+      .prepare(
+        `SELECT i.*, z.nama AS nama_zona, z.lantai, z.lantai_num, z.kategori, z.zone_id
+         FROM incidents i
+         JOIN zones z ON z.kode = i.kode_zona
+         WHERE i.status != 'CLOSED'
+         ORDER BY i.created_at DESC`
+      )
+      .all();
+    res.json({ incidents: rows.map(slaEngine.enrichIncident) });
   });
 
   app.post("/api/incidents", (req, res) => {
@@ -128,13 +141,25 @@ function createApp(options = {}) {
     return res.status(201).json({ incident: created });
   });
 
-  app.patch("/api/incidents/:id/status", (req, res) => {
-    const result = slaEngine.transitionStatus(req.params.id, req.body?.status, req.body?.tindak_lanjut);
+  const handleStatusUpdate = (req, res) => {
+    const handledBy =
+      (typeof req.body?.ditangani_oleh === "string" && req.body.ditangani_oleh.trim()) ||
+      req.get("x-staff-unit") ||
+      "Regu Piket Keamanan";
+    const result = slaEngine.transitionStatus(
+      req.params.id,
+      req.body?.status,
+      req.body?.tindak_lanjut,
+      handledBy
+    );
     if (!result.ok) {
       return res.status(result.status).json({ error: result.error });
     }
     return res.json({ incident: result.incident });
-  });
+  };
+
+  app.patch("/api/incidents/:id/status", handleStatusUpdate);
+  app.patch("/api/laporan/:id/status", handleStatusUpdate);
 
   // Modul 1: SIMRS Pre-Visit Reminder & Queue Registration
   app.get("/api/simrs/reminders", (_req, res) => {

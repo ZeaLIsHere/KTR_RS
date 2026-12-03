@@ -8,6 +8,33 @@ const VALID_TRANSITIONS = {
   CLOSED: new Set([]),
 };
 
+function toStatus3d(status) {
+  if (status === "CLOSED") return "selesai";
+  if (status === "ACK" || status === "ESCALATED") return "ditangani";
+  return "baru";
+}
+
+function normalizeTargetStatus(input) {
+  const raw = typeof input === "string" ? input.trim() : "";
+  const lower = raw.toLowerCase();
+  if (lower === "ditangani") return "ACK";
+  if (lower === "selesai") return "CLOSED";
+  if (lower === "baru") return "OPEN";
+  return raw.toUpperCase();
+}
+
+function enrichIncident(row) {
+  if (!row) return null;
+  const zoneSlug = row.zone_id || String(row.kode_zona || "").toLowerCase().replace(/_/g, "-");
+  return {
+    ...row,
+    laporan_id: row.id,
+    zone_id: zoneSlug,
+    mesh_name: zoneSlug ? `zone_${zoneSlug}` : null,
+    status_3d: toStatus3d(row.status),
+  };
+}
+
 function createSlaEngine(db) {
   const sseClients = new Set();
 
@@ -35,14 +62,15 @@ function createSlaEngine(db) {
   }
 
   function getIncidentById(id) {
-    return db
+    const row = db
       .prepare(
-        `SELECT i.*, z.nama AS nama_zona, z.lantai, z.kategori
+        `SELECT i.*, z.nama AS nama_zona, z.lantai, z.lantai_num, z.kategori, z.zone_id
          FROM incidents i
          JOIN zones z ON z.kode = i.kode_zona
          WHERE i.id = ?`
       )
       .get(id);
+    return enrichIncident(row);
   }
 
   function createIncident({ kode_zona, sumber, jenis, catatan }) {
@@ -58,13 +86,13 @@ function createSlaEngine(db) {
     return created;
   }
 
-  function transitionStatus(id, nextStatus, tindakLanjut) {
+  function transitionStatus(id, nextStatus, tindakLanjut, handledBy) {
     const existing = getIncidentById(id);
     if (!existing) {
       return { ok: false, status: 404, error: "Insiden tidak ditemukan." };
     }
 
-    const target = typeof nextStatus === "string" ? nextStatus.trim().toUpperCase() : "";
+    const target = normalizeTargetStatus(nextStatus);
     const allowed = VALID_TRANSITIONS[existing.status];
     if (!allowed || !allowed.has(target)) {
       return {
@@ -81,23 +109,29 @@ function createSlaEngine(db) {
     let ackAt = existing.ack_at;
     let escalatedAt = existing.escalated_at;
     let closedAt = existing.closed_at;
+    let ditanganiPada = existing.ditangani_pada;
+    let selesaiPada = existing.selesai_pada;
     let durasiSla = existing.durasi_sla_detik;
 
     if (target === "ACK") {
       ackAt = nowIso;
+      ditanganiPada = ditanganiPada || nowIso;
       durasiSla = elapsedSec;
     } else if (target === "ESCALATED") {
       if (!ackAt) {
         ackAt = nowIso;
         durasiSla = elapsedSec;
       }
+      ditanganiPada = ditanganiPada || nowIso;
       escalatedAt = nowIso;
     } else if (target === "CLOSED") {
       if (!ackAt) {
         ackAt = nowIso;
         durasiSla = elapsedSec;
       }
+      ditanganiPada = ditanganiPada || nowIso;
       closedAt = nowIso;
+      selesaiPada = nowIso;
     }
 
     const note =
@@ -105,11 +139,18 @@ function createSlaEngine(db) {
         ? tindakLanjut.trim().slice(0, 220)
         : existing.tindak_lanjut;
 
+    const actor =
+      typeof handledBy === "string" && handledBy.trim()
+        ? handledBy.trim().slice(0, 80)
+        : existing.ditangani_oleh || "Regu Piket Keamanan";
+
     db.prepare(
       `UPDATE incidents
-       SET status = ?, ack_at = ?, escalated_at = ?, closed_at = ?, durasi_sla_detik = ?, tindak_lanjut = ?
+       SET status = ?, ack_at = ?, escalated_at = ?, closed_at = ?,
+           ditangani_oleh = ?, ditangani_pada = ?, selesai_pada = ?,
+           durasi_sla_detik = ?, tindak_lanjut = ?
        WHERE id = ?`
-    ).run(target, ackAt, escalatedAt, closedAt, durasiSla, note, id);
+    ).run(target, ackAt, escalatedAt, closedAt, actor, ditanganiPada, selesaiPada, durasiSla, note, id);
 
     const updated = getIncidentById(id);
     broadcast("incident:updated", updated);
@@ -123,7 +164,8 @@ function createSlaEngine(db) {
     createIncident,
     transitionStatus,
     getIncidentById,
+    enrichIncident,
   };
 }
 
-module.exports = { createSlaEngine, SLA_TARGET_SECONDS };
+module.exports = { createSlaEngine, SLA_TARGET_SECONDS, toStatus3d, normalizeTargetStatus, enrichIncident };

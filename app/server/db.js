@@ -2,13 +2,47 @@ const path = require("node:path");
 const { DatabaseSync } = require("node:sqlite");
 
 const DEFAULT_ZONES = [
-  { kode: "POLI_KIA_L1", nama: "Poli Kebidanan & KIA", lantai: "Lantai 1", kategori: "Zona Prioritas", prioritas: 1, sensor_aktif: 0 },
-  { kode: "POLI_ANAK_L1", nama: "Poli Anak & Imunisasi", lantai: "Lantai 1", kategori: "Zona Prioritas", prioritas: 1, sensor_aktif: 0 },
-  { kode: "IGD_ANAK_L1", nama: "IGD Anak & Triase", lantai: "Lantai 1", kategori: "Zona Prioritas", prioritas: 1, sensor_aktif: 0 },
-  { kode: "PERINATOLOGI_L2", nama: "Rawat Anak & Perinatologi", lantai: "Lantai 2", kategori: "Zona Prioritas", prioritas: 1, sensor_aktif: 0 },
-  { kode: "LOBI_KELUARGA_L1", nama: "Lobi & Ruang Tunggu Keluarga", lantai: "Lantai 1", kategori: "Area Umum RS", prioritas: 1, sensor_aktif: 0 },
-  { kode: "TOILET_TANGGA_L1", nama: "Toilet & Tangga Darurat Timur", lantai: "Lantai 1", kategori: "Ruang Tertutup", prioritas: 0, sensor_aktif: 1 },
+  { kode: "POLI_KIA_L1", zone_id: "poli-kia-lt1", nama: "Poli Kebidanan & KIA", lantai: "Lantai 1", lantai_num: 1, kategori: "Zona Prioritas", prioritas: 1, sensor_aktif: 0 },
+  { kode: "POLI_ANAK_L1", zone_id: "poli-anak-lt1", nama: "Poli Anak & Imunisasi", lantai: "Lantai 1", lantai_num: 1, kategori: "Zona Prioritas", prioritas: 1, sensor_aktif: 0 },
+  { kode: "IGD_ANAK_L1", zone_id: "igd-anak-lt1", nama: "IGD Anak & Triase", lantai: "Lantai 1", lantai_num: 1, kategori: "Zona Prioritas", prioritas: 1, sensor_aktif: 0 },
+  { kode: "PERINATOLOGI_L2", zone_id: "perinatologi-lt2", nama: "Rawat Anak & Perinatologi", lantai: "Lantai 2", lantai_num: 2, kategori: "Zona Prioritas", prioritas: 1, sensor_aktif: 0 },
+  { kode: "LOBI_KELUARGA_L1", zone_id: "lobby-lt1", nama: "Lobi & Ruang Tunggu Keluarga", lantai: "Lantai 1", lantai_num: 1, kategori: "Area Umum RS", prioritas: 1, sensor_aktif: 0 },
+  { kode: "TOILET_TANGGA_L1", zone_id: "toilet-tangga-lt1", nama: "Toilet & Tangga Darurat Timur", lantai: "Lantai 1", lantai_num: 1, kategori: "Ruang Tertutup", prioritas: 0, sensor_aktif: 1 },
 ];
+
+function ensureColumn(db, tableName, columnName, definition) {
+  const columns = db.prepare(`PRAGMA table_info(${tableName})`).all();
+  if (!columns.some((col) => col.name === columnName)) {
+    db.exec(`ALTER TABLE ${tableName} ADD COLUMN ${columnName} ${definition}`);
+  }
+}
+
+function runMigrations(db) {
+  ensureColumn(db, "zones", "zone_id", "TEXT");
+  ensureColumn(db, "zones", "lantai_num", "INTEGER NOT NULL DEFAULT 1");
+
+  ensureColumn(db, "incidents", "ditangani_oleh", "TEXT NOT NULL DEFAULT ''");
+  ensureColumn(db, "incidents", "ditangani_pada", "TEXT");
+  ensureColumn(db, "incidents", "selesai_pada", "TEXT");
+  ensureColumn(db, "incidents", "foto_url", "TEXT");
+
+  const updateZoneMeta = db.prepare(
+    "UPDATE zones SET zone_id = COALESCE(NULLIF(zone_id, ''), ?), lantai_num = ? WHERE kode = ?"
+  );
+  for (const z of DEFAULT_ZONES) {
+    updateZoneMeta.run(z.zone_id, z.lantai_num, z.kode);
+  }
+
+  db.exec(`
+    UPDATE incidents
+    SET ditangani_pada = COALESCE(ditangani_pada, ack_at),
+        selesai_pada = COALESCE(selesai_pada, closed_at),
+        ditangani_oleh = CASE
+          WHEN status != 'OPEN' AND (ditangani_oleh IS NULL OR ditangani_oleh = '') THEN 'Regu Piket Keamanan'
+          ELSE ditangani_oleh
+        END
+  `);
+}
 
 function createDatabase(dbPath = path.join(__dirname, "ktr.db")) {
   const db = new DatabaseSync(dbPath);
@@ -77,6 +111,7 @@ function createDatabase(dbPath = path.join(__dirname, "ktr.db")) {
     );
   `);
 
+  runMigrations(db);
   seedInitialData(db);
   return db;
 }
@@ -85,10 +120,10 @@ function seedInitialData(db) {
   const zoneCount = db.prepare("SELECT COUNT(*) AS cnt FROM zones").get().cnt;
   if (zoneCount === 0) {
     const insertZone = db.prepare(
-      "INSERT INTO zones (kode, nama, lantai, kategori, prioritas, sensor_aktif) VALUES (?, ?, ?, ?, ?, ?)"
+      "INSERT INTO zones (kode, zone_id, nama, lantai, lantai_num, kategori, prioritas, sensor_aktif) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
     );
     for (const z of DEFAULT_ZONES) {
-      insertZone.run(z.kode, z.nama, z.lantai, z.kategori, z.prioritas, z.sensor_aktif);
+      insertZone.run(z.kode, z.zone_id, z.nama, z.lantai, z.lantai_num, z.kategori, z.prioritas, z.sensor_aktif);
     }
   }
 

@@ -28,6 +28,7 @@ export const api = {
   getSessionToken: () => requestJson<{ token: string }>("/api/session-token"),
   getZones: () => requestJson<{ zones: Zone[] }>("/api/zones"),
   getIncidents: () => requestJson<{ incidents: Incident[] }>("/api/incidents"),
+  getActiveIncidents: () => requestJson<{ incidents: Incident[] }>("/api/incidents/active"),
 
   submitAnonymousReport: (
     payload: { kode_zona: string; jenis: ViolationType; catatan: string },
@@ -51,10 +52,15 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
-  updateIncidentStatus: (id: string, status: IncidentStatus, tindak_lanjut?: string) =>
+  updateIncidentStatus: (
+    id: string,
+    status: IncidentStatus | "ditangani" | "selesai",
+    tindak_lanjut?: string,
+    ditangani_oleh?: string
+  ) =>
     requestJson<{ incident: Incident }>(`/api/incidents/${encodeURIComponent(id)}/status`, {
       method: "PATCH",
-      body: JSON.stringify({ status, tindak_lanjut }),
+      body: JSON.stringify({ status, tindak_lanjut, ditangani_oleh }),
     }),
 
   getReminders: () => requestJson<{ reminders: SimrsReminder[] }>("/api/simrs/reminders"),

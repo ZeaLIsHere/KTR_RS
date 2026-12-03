@@ -21,7 +21,7 @@ const UNIT_LABELS: Record<StaffUnit, { title: string; shift: string }> = {
 };
 
 const NAV_ITEMS = [
-  { to: "/", label: "Ringkasan sistem", icon: Activity },
+  { to: "/", label: "Dashboard", icon: Activity },
   { to: "/satpam", label: "Piket keamanan & SLA", icon: ShieldAlert },
   { to: "/patroli", label: "Patroli & konseling PKRS", icon: ClipboardCheck },
   { to: "/dashboard", label: "Analitik & audit KTR", icon: BarChart3 },
