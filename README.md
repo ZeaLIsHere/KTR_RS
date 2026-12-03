@@ -11,15 +11,18 @@ Tugas Akhir Mata Kuliah Etika Profesi — **Tariq Rahmadari (241401021)** & **Te
   - **Patroli Kebersihan, Konseling PKRS & Pengingat SIMRS** (`/patroli`)
   - **Analitik Titik Rawan & Audit Zero-PII** (`/dashboard`)
 
-## Deploy Produksi (Frontend Vercel + Backend Render)
+## Deploy Produksi (Frontend Vercel + Backend Railway)
 
-1. **Deploy Backend (`app/`) ke Render** (memakai [render.yaml](render.yaml)):
-   - Buat *Web Service* / *Blueprint* dari repo GitHub ini, lalu salin URL backend yang terbit (mis. `https://ktr-rs-api.onrender.com`).
+1. **Deploy Backend (`app/`) ke Railway**:
+   - Buat *New Project* → *Deploy from GitHub repo* (`ZeaLIsHere/KTR_RS`).
+   - Pada *Service Settings*, atur **Root Directory** ke `app` (otomatis membaca [railway.toml](app/railway.toml) dan `.node-version`).
+   - *(Opsional agar data SQLite permanen saat redeploy)* Tambahkan **Volume** yang di-mount ke `/data`, lalu isi variable **`DB_PATH=/data/ktr.db`**.
+   - Aktifkan **Generate Domain** di tab *Networking* Railway dan salin URL publiknya (mis. `https://ktr-rs-production.up.railway.app`).
 2. **Deploy Frontend (`app/client`) ke Vercel**:
    - Import repo GitHub ini di Vercel dengan **Root Directory:** `app/client`.
-   - Tambahkan *Environment Variable* `VITE_API_URL` = URL backend Render Anda (tanpa garis miring di akhir).
+   - Tambahkan *Environment Variable* **`VITE_API_URL`** = URL publik Railway Anda (tanpa garis miring di akhir).
    - File `app/client/vercel.json` otomatis menangani SPA routing (`/lapor?zona=...`, `/patroli`, dll.).
-   - Setelah live, buka `/qr-poster` dari domain Vercel Anda sehingga kode QR otomatis mengarah ke domain Vercel dan tersambung ke backend real-time saat dipindai HP.
+   - Setelah live, buka `/qr-poster` dari domain Vercel Anda sehingga kode QR otomatis mengarah ke domain Vercel dan tersambung ke backend Railway secara real-time saat dipindai HP.
 
 ## Menjalankan Aplikasi Secara Lokal
 Prasyarat: **Node.js 22+** (memiliki `node:sqlite` bawaan).
