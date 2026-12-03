@@ -3,7 +3,7 @@
 Tugas Akhir Mata Kuliah Etika Profesi — **Tariq Rahmadari (241401021)** & **Teguh**.
 
 ## Isi Repositori
-- `Paper_IEEE_EtikaProfesi_KTR_RumahSakit.docx` — Makalah perancangan sistem berformat IEEE dua kolom.
+- `Perancangan_Sistem_Kawasan_Tanpa_Rokok_di_Rumah_Sakit.docx` — Laporan perancangan sistem (Times New Roman 12 pt, 1 kolom).
 - `app/` — Aplikasi web 3 modul berbasis **React + TypeScript (Vite) + Express + SQLite (`node:sqlite`) + SSE**:
   - **Pengingat Pra-Kunjungan SIMRS** (`/antrean`)
   - **Pelaporan QR Code Anonim** (`/lapor?zona=...`) & **Poster QR Zona** (`/qr-poster`)
