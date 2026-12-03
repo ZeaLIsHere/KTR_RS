@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Component, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { Html, OrbitControls, useGLTF, useProgress } from "@react-three/drei";
 import { AlertTriangle, Clock } from "lucide-react";
@@ -6,9 +6,12 @@ import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import type { Zone } from "../types";
 import type { ZoneAlertSummary } from "../utils/zoneStatus";
+import { FloorplanFallback2D } from "./FloorplanFallback2D";
 
 export const HOSPITAL_MODEL_URL = "/models/rs-ktr.glb";
 export const DRACO_DECODER_PATH = "/draco/gltf/";
+
+export type FloorFilter = "all" | 1 | 2;
 
 export interface MappingDiagnostic {
   missingInModel: string[];
@@ -23,6 +26,7 @@ export interface CameraFocusRequest {
 
 interface ZoneAnchor {
   zoneId: string;
+  floorNum: number;
   center: THREE.Vector3;
   markerPos: [number, number, number];
   tooltipPos: [number, number, number];
@@ -31,6 +35,7 @@ interface ZoneAnchor {
 interface HospitalScene3DProps {
   zones: Zone[];
   zoneSummaries: Map<string, ZoneAlertSummary>;
+  selectedFloor: FloorFilter;
   selectedZoneId: string | null;
   focusRequest: CameraFocusRequest | null;
   onSelectZone: (zoneId: string) => void;
@@ -47,6 +52,55 @@ const COLOR_BARU = new THREE.Color("#dc2626");
 const COLOR_BARU_EMISSIVE = new THREE.Color("#ef4444");
 const COLOR_DITANGANI = new THREE.Color("#eab308");
 const COLOR_DITANGANI_EMISSIVE = new THREE.Color("#ca8a04");
+
+export function isWebGLAvailable(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const canvas = document.createElement("canvas");
+    return Boolean(
+      window.WebGLRenderingContext &&
+        (canvas.getContext("webgl2") || canvas.getContext("webgl"))
+    );
+  } catch {
+    return false;
+  }
+}
+
+class SceneErrorBoundary extends Component<
+  { fallback: (errorMessage: string) => ReactNode; children: ReactNode },
+  { errorMessage: string | null }
+> {
+  state: { errorMessage: string | null } = { errorMessage: null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { errorMessage: error.message || "Gagal memuat tampilan 3D." };
+  }
+
+  componentDidCatch(error: Error) {
+    console.error("[Denah 3D KTR] Fallback aktif karena error renderer/model:", error);
+  }
+
+  render() {
+    if (this.state.errorMessage) {
+      return this.props.fallback(this.state.errorMessage);
+    }
+    return this.props.children;
+  }
+}
+
+function resolveObjectFloor(obj: THREE.Object3D, zonesById: Map<string, Zone>): number {
+  let curr: THREE.Object3D | null = obj;
+  while (curr) {
+    if (curr.name === "floor_1") return 1;
+    if (curr.name === "floor_2") return 2;
+    curr = curr.parent;
+  }
+  if (obj.name.startsWith("zone_")) {
+    const z = zonesById.get(obj.name.slice("zone_".length));
+    if (z?.lantai_num) return z.lantai_num;
+  }
+  return 1;
+}
 
 function CameraRig({
   anchors,
@@ -123,6 +177,7 @@ function CameraRig({
 function ModelContent({
   zones,
   zoneSummaries,
+  selectedFloor,
   selectedZoneId,
   focusRequest,
   controlsRef,
@@ -131,6 +186,7 @@ function ModelContent({
 }: {
   zones: Zone[];
   zoneSummaries: Map<string, ZoneAlertSummary>;
+  selectedFloor: FloorFilter;
   selectedZoneId: string | null;
   focusRequest: CameraFocusRequest | null;
   controlsRef: React.RefObject<OrbitControlsImpl | null>;
@@ -139,6 +195,7 @@ function ModelContent({
 }) {
   const gltf = useGLTF(HOSPITAL_MODEL_URL, DRACO_DECODER_PATH, true);
   const zoneMaterialsRef = useRef<Map<string, THREE.MeshStandardMaterial>>(new Map());
+  const floorGroupsRef = useRef<{ f1: THREE.Object3D[]; f2: THREE.Object3D[] }>({ f1: [], f2: [] });
   const summariesRef = useRef(zoneSummaries);
   summariesRef.current = zoneSummaries;
   const selectedRef = useRef(selectedZoneId);
@@ -153,9 +210,11 @@ function ModelContent({
 
   useEffect(() => {
     const expectedMeshByZoneId = new Map<string, Zone>();
+    const zonesById = new Map<string, Zone>();
     for (const z of zones) {
       if (z.zone_id) {
         expectedMeshByZoneId.set(`zone_${z.zone_id}`, z);
+        zonesById.set(z.zone_id, z);
       }
     }
 
@@ -163,8 +222,13 @@ function ModelContent({
     const foundZoneMeshNames = new Set<string>();
     const matByZoneId = new Map<string, THREE.MeshStandardMaterial>();
     const anchorMap = new Map<string, ZoneAnchor>();
+    const f1Objects: THREE.Object3D[] = [];
+    const f2Objects: THREE.Object3D[] = [];
 
     clonedScene.traverse((obj) => {
+      if (obj.name === "floor_1") f1Objects.push(obj);
+      if (obj.name === "floor_2") f2Objects.push(obj);
+
       if (!(obj instanceof THREE.Mesh)) return;
       if (obj.name.startsWith("zone_")) {
         foundZoneMeshNames.add(obj.name);
@@ -181,6 +245,7 @@ function ModelContent({
         box.getCenter(center);
         anchorMap.set(zoneSlug, {
           zoneId: zoneSlug,
+          floorNum: resolveObjectFloor(obj, zonesById),
           center,
           markerPos: [center.x, box.max.y + 0.65, center.z],
           tooltipPos: [center.x, box.max.y + 1.35, center.z],
@@ -188,6 +253,7 @@ function ModelContent({
       }
     });
 
+    floorGroupsRef.current = { f1: f1Objects, f2: f2Objects };
     zoneMaterialsRef.current = matByZoneId;
     setAnchors(anchorMap);
 
@@ -226,6 +292,18 @@ function ModelContent({
       zoneMaterialsRef.current = new Map();
     };
   }, [clonedScene, zones, onMappingDiagnostic]);
+
+  // Apply multi-floor visibility filter cleanly without occluding lower floors
+  useEffect(() => {
+    const { f1, f2 } = floorGroupsRef.current;
+    for (const obj of f1) {
+      obj.visible = selectedFloor === "all" || selectedFloor === 1;
+    }
+    for (const obj of f2) {
+      obj.visible = selectedFloor === "all" || selectedFloor === 2;
+    }
+    setHoveredZoneId(null);
+  }, [selectedFloor, anchors]);
 
   useFrame(({ clock }) => {
     const pulse = 0.5 + 0.5 * Math.sin(clock.elapsedTime * 5.5);
@@ -282,6 +360,9 @@ function ModelContent({
 
   const hoveredSummary = hoveredZoneId ? zoneSummaries.get(hoveredZoneId) : undefined;
   const hoveredAnchor = hoveredZoneId ? anchors.get(hoveredZoneId) : undefined;
+  const isHoverVisible =
+    hoveredAnchor !== undefined &&
+    (selectedFloor === "all" || hoveredAnchor.floorNum === selectedFloor);
 
   return (
     <>
@@ -294,6 +375,7 @@ function ModelContent({
       />
 
       {Array.from(anchors.values()).map((anchor) => {
+        if (selectedFloor !== "all" && anchor.floorNum !== selectedFloor) return null;
         const summary = zoneSummaries.get(anchor.zoneId);
         if (!summary || summary.activeCount === 0) return null;
         const isBaru = summary.criticalStatus === "baru";
@@ -324,7 +406,7 @@ function ModelContent({
         );
       })}
 
-      {hoveredZoneId && hoveredAnchor && hoveredSummary && (
+      {hoveredZoneId && isHoverVisible && hoveredAnchor && hoveredSummary && (
         <Html
           position={hoveredAnchor.tooltipPos}
           center
@@ -370,58 +452,87 @@ function LoadingOverlay() {
 export function HospitalScene3D({
   zones,
   zoneSummaries,
+  selectedFloor,
   selectedZoneId,
   focusRequest,
   onSelectZone,
   onMappingDiagnostic,
 }: HospitalScene3DProps) {
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
+  const webglSupported = useMemo(() => isWebGLAvailable(), []);
+
+  if (!webglSupported) {
+    return (
+      <FloorplanFallback2D
+        zones={zones}
+        zoneSummaries={zoneSummaries}
+        selectedFloor={selectedFloor}
+        selectedZoneId={selectedZoneId}
+        reason="Peramban atau GPU perangkat ini tidak mendukung WebGL. Menampilkan denah 2D real-time."
+        onSelectZone={onSelectZone}
+      />
+    );
+  }
 
   return (
-    <div className="scene-3d-viewport">
-      <Canvas
-        shadows
-        dpr={[1, 2]}
-        camera={{ position: [21, 16, 21], fov: 38, near: 0.5, far: 150 }}
-        gl={{ antialias: true, powerPreference: "high-performance" }}
-      >
-        <color attach="background" args={["#f2f1ec"]} />
-        <ambientLight intensity={0.75} />
-        <directionalLight
-          position={[18, 28, 16]}
-          intensity={1.15}
-          castShadow
-          shadow-mapSize-width={1024}
-          shadow-mapSize-height={1024}
+    <SceneErrorBoundary
+      fallback={(errorMessage) => (
+        <FloorplanFallback2D
+          zones={zones}
+          zoneSummaries={zoneSummaries}
+          selectedFloor={selectedFloor}
+          selectedZoneId={selectedZoneId}
+          reason={`Gagal merender model 3D (${errorMessage}). Menampilkan denah 2D real-time.`}
+          onSelectZone={onSelectZone}
         />
-        <directionalLight position={[-14, 12, -14]} intensity={0.35} />
-        <gridHelper args={[36, 18, "#c7ccc7", "#e0e2dd"]} position={[0, -0.32, 0]} />
-
-        <Suspense fallback={null}>
-          <ModelContent
-            zones={zones}
-            zoneSummaries={zoneSummaries}
-            selectedZoneId={selectedZoneId}
-            focusRequest={focusRequest}
-            controlsRef={controlsRef}
-            onSelectZone={onSelectZone}
-            onMappingDiagnostic={onMappingDiagnostic}
+      )}
+    >
+      <div className="scene-3d-viewport">
+        <Canvas
+          shadows
+          dpr={[1, 2]}
+          camera={{ position: [21, 16, 21], fov: 38, near: 0.5, far: 150 }}
+          gl={{ antialias: true, powerPreference: "high-performance" }}
+        >
+          <color attach="background" args={["#f2f1ec"]} />
+          <ambientLight intensity={0.75} />
+          <directionalLight
+            position={[18, 28, 16]}
+            intensity={1.15}
+            castShadow
+            shadow-mapSize-width={1024}
+            shadow-mapSize-height={1024}
           />
-        </Suspense>
+          <directionalLight position={[-14, 12, -14]} intensity={0.35} />
+          <gridHelper args={[36, 18, "#c7ccc7", "#e0e2dd"]} position={[0, -0.32, 0]} />
 
-        <OrbitControls
-          ref={controlsRef}
-          makeDefault
-          enableDamping
-          dampingFactor={0.08}
-          minDistance={10}
-          maxDistance={46}
-          maxPolarAngle={Math.PI / 2 - 0.08}
-          target={[0, 1.4, -0.5]}
-        />
-      </Canvas>
-      <LoadingOverlay />
-    </div>
+          <Suspense fallback={null}>
+            <ModelContent
+              zones={zones}
+              zoneSummaries={zoneSummaries}
+              selectedFloor={selectedFloor}
+              selectedZoneId={selectedZoneId}
+              focusRequest={focusRequest}
+              controlsRef={controlsRef}
+              onSelectZone={onSelectZone}
+              onMappingDiagnostic={onMappingDiagnostic}
+            />
+          </Suspense>
+
+          <OrbitControls
+            ref={controlsRef}
+            makeDefault
+            enableDamping
+            dampingFactor={0.08}
+            minDistance={10}
+            maxDistance={46}
+            maxPolarAngle={Math.PI / 2 - 0.08}
+            target={[0, 1.4, -0.5]}
+          />
+        </Canvas>
+        <LoadingOverlay />
+      </div>
+    </SceneErrorBoundary>
   );
 }
 

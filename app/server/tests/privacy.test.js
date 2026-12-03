@@ -128,3 +128,60 @@ test("SLA engine transitions OPEN -> ACK -> ESCALATED -> CLOSED and records resp
     await srv.close();
   }
 });
+
+test("Active incidents endpoint & 3D status aliases work end-to-end", async () => {
+  const srv = await startTestServer();
+  try {
+    const tokenRes = await fetch(`${srv.baseUrl}/api/session-token`);
+    const { token } = await tokenRes.json();
+
+    const createRes = await fetch(`${srv.baseUrl}/api/incidents`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-ktr-token": token },
+      body: JSON.stringify({
+        kode_zona: "LOBI_KELUARGA_L1",
+        jenis: "VAPE",
+        catatan: "Uji zona lobby-lt1",
+      }),
+    });
+    assert.equal(createRes.status, 201);
+    const created = (await createRes.json()).incident;
+    assert.equal(created.zone_id, "lobby-lt1");
+    assert.equal(created.mesh_name, "zone_lobby-lt1");
+    assert.equal(created.status_3d, "baru");
+
+    const activeRes = await fetch(`${srv.baseUrl}/api/incidents/active`);
+    assert.equal(activeRes.status, 200);
+    const activeData = await activeRes.json();
+    assert.ok(activeData.incidents.some((i) => i.id === created.id));
+
+    const handleRes = await fetch(`${srv.baseUrl}/api/laporan/${created.id}/status`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "ditangani", ditangani_oleh: "KEAMANAN" }),
+    });
+    assert.equal(handleRes.status, 200);
+    const handled = (await handleRes.json()).incident;
+    assert.equal(handled.status, "ACK");
+    assert.equal(handled.status_3d, "ditangani");
+    assert.equal(handled.ditangani_oleh, "KEAMANAN");
+    assert.ok(handled.ditangani_pada);
+
+    const finishRes = await fetch(`${srv.baseUrl}/api/laporan/${created.id}/status`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "selesai" }),
+    });
+    assert.equal(finishRes.status, 200);
+    const finished = (await finishRes.json()).incident;
+    assert.equal(finished.status, "CLOSED");
+    assert.equal(finished.status_3d, "selesai");
+    assert.ok(finished.selesai_pada);
+
+    const activeAfter = await fetch(`${srv.baseUrl}/api/incidents/active`);
+    const activeAfterData = await activeAfter.json();
+    assert.ok(!activeAfterData.incidents.some((i) => i.id === created.id));
+  } finally {
+    await srv.close();
+  }
+});
