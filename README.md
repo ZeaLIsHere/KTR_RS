@@ -1,6 +1,6 @@
 # Sistem Terpadu Kawasan Tanpa Rokok & Vape Rumah Sakit (KTR RS)
 
-Tugas Akhir Mata Kuliah Etika Profesi — **Tariq Rahmadari (241401021)** & **Teguh**.
+Tugas Akhir Mata Kuliah Etika Profesi — **Tariq Rahmadari (241401021)** & **Teguh Liandy (251401111)**.
 
 ## Isi Repositori
 - `Perancangan_Sistem_Kawasan_Tanpa_Rokok_di_Rumah_Sakit.docx` — Laporan perancangan sistem (Times New Roman 12 pt, 1 kolom).
