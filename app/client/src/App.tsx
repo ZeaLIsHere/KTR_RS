@@ -6,11 +6,10 @@ import { DashboardPage } from "./pages/DashboardPage";
 import { LaporPage } from "./pages/LaporPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { PetugasLoginPage } from "./pages/PetugasLoginPage";
-import { PublicHomePage } from "./pages/PublicHomePage";
 import { QrPosterPage } from "./pages/QrPosterPage";
 import { SatpamPage } from "./pages/SatpamPage";
 
-function ProtectedPetugasPortal() {
+function ProtectedRootPortal() {
   const { user, loading } = useAuth();
 
   if (loading) {
@@ -24,18 +23,32 @@ function ProtectedPetugasPortal() {
   }
 
   if (!user) {
-    return <Navigate to="/petugas/login" replace />;
+    return <PetugasLoginPage />;
   }
+
+  const defaultHome = user.role === "KEAMANAN" ? "/satpam" : "/";
 
   return (
     <IncidentsProvider>
       <AppShell>
         <Routes>
-          <Route index element={<OverviewPage />} />
-          <Route path="satpam" element={<SatpamPage />} />
-          <Route path="analitik" element={<DashboardPage />} />
-          <Route path="qr-poster" element={<QrPosterPage />} />
-          <Route path="*" element={<Navigate to="/petugas" replace />} />
+          <Route
+            index
+            element={user.role === "KEAMANAN" ? <Navigate to="/satpam" replace /> : <OverviewPage />}
+          />
+          <Route
+            path="satpam"
+            element={user.role === "TIM_KTR" ? <Navigate to="/" replace /> : <SatpamPage />}
+          />
+          <Route
+            path="analitik"
+            element={user.role === "ADMIN" ? <DashboardPage /> : <Navigate to={defaultHome} replace />}
+          />
+          <Route
+            path="qr-poster"
+            element={user.role === "ADMIN" ? <QrPosterPage /> : <Navigate to={defaultHome} replace />}
+          />
+          <Route path="*" element={<Navigate to={defaultHome} replace />} />
         </Routes>
       </AppShell>
     </IncidentsProvider>
@@ -47,14 +60,15 @@ export function App() {
     <BrowserRouter>
       <AuthProvider>
         <Routes>
-          <Route path="/" element={<PublicHomePage />} />
           <Route path="/lapor" element={<LaporPage />} />
-          <Route path="/petugas/login" element={<PetugasLoginPage />} />
-          <Route path="/petugas/*" element={<ProtectedPetugasPortal />} />
-          <Route path="/satpam" element={<Navigate to="/petugas/satpam" replace />} />
-          <Route path="/dashboard" element={<Navigate to="/petugas/analitik" replace />} />
-          <Route path="/qr-poster" element={<Navigate to="/petugas/qr-poster" replace />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="/login" element={<Navigate to="/" replace />} />
+          <Route path="/petugas/login" element={<Navigate to="/" replace />} />
+          <Route path="/petugas" element={<Navigate to="/" replace />} />
+          <Route path="/petugas/satpam" element={<Navigate to="/satpam" replace />} />
+          <Route path="/petugas/analitik" element={<Navigate to="/analitik" replace />} />
+          <Route path="/petugas/qr-poster" element={<Navigate to="/qr-poster" replace />} />
+          <Route path="/dashboard" element={<Navigate to="/analitik" replace />} />
+          <Route path="/*" element={<ProtectedRootPortal />} />
         </Routes>
       </AuthProvider>
     </BrowserRouter>

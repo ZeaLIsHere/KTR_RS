@@ -63,7 +63,7 @@ function createApp(options = {}) {
     res.flushHeaders?.();
     res.write(`event: connected\ndata: ${JSON.stringify({ ok: true })}\n\n`);
 
-    const remove = slaEngine.addSseClient(res);
+    const remove = slaEngine.addSseClient(res, req.user.role);
     const keepAlive = setInterval(() => {
       try {
         res.write(": ping\n\n");
@@ -78,12 +78,17 @@ function createApp(options = {}) {
     });
   });
 
-  app.get("/api/incidents", auth.requireAuth(), (_req, res) => {
+  app.get("/api/incidents", auth.requireAuth(), (req, res) => {
+    const whereClause =
+      req.user.role === "KEAMANAN"
+        ? "WHERE (i.status = 'ESCALATED' OR (i.status = 'CLOSED' AND i.escalated_at IS NOT NULL))"
+        : "";
     const rows = db
       .prepare(
         `SELECT i.*, z.nama AS nama_zona, z.lantai, z.lantai_num, z.kategori, z.zone_id
          FROM incidents i
          JOIN zones z ON z.kode = i.kode_zona
+         ${whereClause}
          ORDER BY i.created_at DESC
          LIMIT 100`
       )
@@ -91,13 +96,15 @@ function createApp(options = {}) {
     res.json({ incidents: rows.map(slaEngine.enrichIncident) });
   });
 
-  app.get("/api/incidents/active", auth.requireAuth(), (_req, res) => {
+  app.get("/api/incidents/active", auth.requireAuth(), (req, res) => {
+    const whereClause =
+      req.user.role === "KEAMANAN" ? "WHERE i.status = 'ESCALATED'" : "WHERE i.status != 'CLOSED'";
     const rows = db
       .prepare(
         `SELECT i.*, z.nama AS nama_zona, z.lantai, z.lantai_num, z.kategori, z.zone_id
          FROM incidents i
          JOIN zones z ON z.kode = i.kode_zona
-         WHERE i.status != 'CLOSED'
+         ${whereClause}
          ORDER BY i.created_at DESC`
       )
       .all();
@@ -147,6 +154,21 @@ function createApp(options = {}) {
   });
 
   const handleStatusUpdate = (req, res) => {
+    if (req.user.role === "KEAMANAN") {
+      const existing = slaEngine.getIncidentById(req.params.id);
+      if (!existing) {
+        return res.status(404).json({ error: "Insiden tidak ditemukan." });
+      }
+      const rawTarget = String(req.body?.status || "").trim().toLowerCase();
+      const isClosing = rawTarget === "closed" || rawTarget === "selesai";
+      if (existing.status !== "ESCALATED" || !isClosing) {
+        return res.status(403).json({
+          error:
+            "Satpam hanya dapat menyelesaikan laporan yang telah dieskalasi oleh Tim KTR atau Admin.",
+        });
+      }
+    }
+
     const handledBy =
       (typeof req.body?.ditangani_oleh === "string" && req.body.ditangani_oleh.trim()) ||
       `${req.user.display_name} (${req.user.username})`;
@@ -165,18 +187,18 @@ function createApp(options = {}) {
   app.patch(
     "/api/incidents/:id/status",
     auth.requireAuth(),
-    auth.requireRole(["KEAMANAN", "TIM_KTR"]),
+    auth.requireRole(["ADMIN", "TIM_KTR", "KEAMANAN"]),
     handleStatusUpdate
   );
   app.patch(
     "/api/laporan/:id/status",
     auth.requireAuth(),
-    auth.requireRole(["KEAMANAN", "TIM_KTR"]),
+    auth.requireRole(["ADMIN", "TIM_KTR", "KEAMANAN"]),
     handleStatusUpdate
   );
 
-  // Analytics & Zero-PII Audit Dashboard
-  app.get("/api/analytics", auth.requireAuth(), (_req, res) => {
+  // Analytics & Zero-PII Audit Dashboard (Admin only)
+  app.get("/api/analytics", auth.requireAuth(), auth.requireRole(["ADMIN"]), (_req, res) => {
     const incidents = db
       .prepare(
         `SELECT i.*, z.nama AS nama_zona, z.prioritas

@@ -38,18 +38,29 @@ function enrichIncident(row) {
 function createSlaEngine(db) {
   const sseClients = new Set();
 
-  function addSseClient(res) {
-    sseClients.add(res);
-    return () => sseClients.delete(res);
+  function addSseClient(res, role = "ADMIN") {
+    const client = { res, role };
+    sseClients.add(client);
+    return () => sseClients.delete(client);
+  }
+
+  function shouldDeliverEvent(role, eventName, payload) {
+    if (role !== "KEAMANAN") return true;
+    if (eventName === "incident:created") return false;
+    if (eventName === "incident:updated") {
+      return payload?.status === "ESCALATED" || (payload?.status === "CLOSED" && Boolean(payload?.escalated_at));
+    }
+    return true;
   }
 
   function broadcast(eventName, payload) {
     const data = `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
-    for (const res of sseClients) {
+    for (const client of sseClients) {
+      if (!shouldDeliverEvent(client.role, eventName, payload)) continue;
       try {
-        res.write(data);
+        client.res.write(data);
       } catch {
-        sseClients.delete(res);
+        sseClients.delete(client);
       }
     }
   }

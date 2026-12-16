@@ -111,35 +111,75 @@ test("Protected endpoints reject unauthenticated callers (401) and enforce RBAC 
     const analyticsNoAuth = await fetch(`${srv.baseUrl}/api/analytics`);
     assert.equal(analyticsNoAuth.status, 401);
 
-    const staffBypassAttempt = await fetch(`${srv.baseUrl}/api/incidents`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ kode_zona: "POLI_ANAK_L1", jenis: "ROKOK", sumber: "STAF_POLI" }),
-    });
-    assert.equal(staffBypassAttempt.status, 401);
+    const ktrAuth = await loginAs(srv.baseUrl, "timktr");
+    const satpamAuth = await loginAs(srv.baseUrl, "satpam");
+    const adminAuth = await loginAs(srv.baseUrl, "admin");
 
-    // STAF_POLI can submit internal report but cannot transition SLA status (403)
-    const stafAuth = await loginAs(srv.baseUrl, "stafpoli");
-    const staffReportRes = await fetch(`${srv.baseUrl}/api/incidents`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${stafAuth.token}`,
-      },
-      body: JSON.stringify({ kode_zona: "POLI_ANAK_L1", jenis: "ROKOK", sumber: "STAF_POLI" }),
+    // Only ADMIN can read analytics
+    const ktrAnalytics = await fetch(`${srv.baseUrl}/api/analytics`, {
+      headers: { Authorization: `Bearer ${ktrAuth.token}` },
     });
-    assert.equal(staffReportRes.status, 201);
-    const { incident } = await staffReportRes.json();
+    assert.equal(ktrAnalytics.status, 403);
 
-    const forbiddenPatch = await fetch(`${srv.baseUrl}/api/incidents/${incident.id}/status`, {
+    const satpamAnalytics = await fetch(`${srv.baseUrl}/api/analytics`, {
+      headers: { Authorization: `Bearer ${satpamAuth.token}` },
+    });
+    assert.equal(satpamAnalytics.status, 403);
+
+    const adminAnalytics = await fetch(`${srv.baseUrl}/api/analytics`, {
+      headers: { Authorization: `Bearer ${adminAuth.token}` },
+    });
+    assert.equal(adminAnalytics.status, 200);
+
+    // Anonymous QR report enters OPEN -> visible to TIM_KTR/ADMIN, hidden from KEAMANAN until escalated
+    const tokenRes = await fetch(`${srv.baseUrl}/api/session-token`);
+    const { token } = await tokenRes.json();
+    const qrRes = await fetch(`${srv.baseUrl}/api/incidents`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-ktr-token": token },
+      body: JSON.stringify({
+        kode_zona: "POLI_ANAK_L1",
+        jenis: "ROKOK",
+        catatan: "Orang memakai topi biru",
+      }),
+    });
+    assert.equal(qrRes.status, 201);
+    const { incident } = await qrRes.json();
+
+    const satpamActiveBefore = await fetch(`${srv.baseUrl}/api/incidents/active`, {
+      headers: { Authorization: `Bearer ${satpamAuth.token}` },
+    });
+    assert.equal(satpamActiveBefore.status, 200);
+    const satpamListBefore = await satpamActiveBefore.json();
+    assert.ok(!satpamListBefore.incidents.some((i) => i.id === incident.id));
+
+    // KEAMANAN cannot modify an unescalated OPEN incident (403)
+    const satpamOpenAttempt = await fetch(`${srv.baseUrl}/api/incidents/${incident.id}/status`, {
       method: "PATCH",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${stafAuth.token}`,
+        Authorization: `Bearer ${satpamAuth.token}`,
       },
-      body: JSON.stringify({ status: "ACK" }),
+      body: JSON.stringify({ status: "CLOSED" }),
     });
-    assert.equal(forbiddenPatch.status, 403);
+    assert.equal(satpamOpenAttempt.status, 403);
+
+    // TIM_KTR escalates to Satpam -> Satpam sees it and can close it
+    const escRes = await fetch(`${srv.baseUrl}/api/incidents/${incident.id}/status`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${ktrAuth.token}`,
+      },
+      body: JSON.stringify({ status: "ESCALATED", tindak_lanjut: "Minta Satpam ke Poli Anak" }),
+    });
+    assert.equal(escRes.status, 200);
+
+    const satpamActiveAfter = await fetch(`${srv.baseUrl}/api/incidents/active`, {
+      headers: { Authorization: `Bearer ${satpamAuth.token}` },
+    });
+    const satpamListAfter = await satpamActiveAfter.json();
+    assert.ok(satpamListAfter.incidents.some((i) => i.id === incident.id));
   } finally {
     await srv.close();
   }
@@ -148,6 +188,7 @@ test("Protected endpoints reject unauthenticated callers (401) and enforce RBAC 
 test("SLA engine transitions OPEN -> ACK -> ESCALATED -> CLOSED and records response duration", async () => {
   const srv = await startTestServer();
   try {
+    const ktrAuth = await loginAs(srv.baseUrl, "timktr");
     const secAuth = await loginAs(srv.baseUrl, "satpam");
     const tokenRes = await fetch(`${srv.baseUrl}/api/session-token`);
     const { token } = await tokenRes.json();
@@ -163,14 +204,24 @@ test("SLA engine transitions OPEN -> ACK -> ESCALATED -> CLOSED and records resp
       method: "PATCH",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${secAuth.token}`,
+        Authorization: `Bearer ${ktrAuth.token}`,
       },
-      body: JSON.stringify({ status: "ACK", tindak_lanjut: "Satpam menuju Poli Anak." }),
+      body: JSON.stringify({ status: "ACK", tindak_lanjut: "Tim KTR menangani langsung." }),
     });
     assert.equal(ackRes.status, 200);
     const ackData = await ackRes.json();
     assert.equal(ackData.incident.status, "ACK");
     assert.ok(ackData.incident.durasi_sla_detik >= 1);
+
+    const escRes = await fetch(`${srv.baseUrl}/api/incidents/${incident.id}/status`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${ktrAuth.token}`,
+      },
+      body: JSON.stringify({ status: "ESCALATED", tindak_lanjut: "Minta bantuan Satpam." }),
+    });
+    assert.equal(escRes.status, 200);
 
     const closeRes = await fetch(`${srv.baseUrl}/api/incidents/${incident.id}/status`, {
       method: "PATCH",
@@ -192,7 +243,7 @@ test("SLA engine transitions OPEN -> ACK -> ESCALATED -> CLOSED and records resp
 test("Active incidents endpoint & 3D status aliases work end-to-end", async () => {
   const srv = await startTestServer();
   try {
-    const secAuth = await loginAs(srv.baseUrl, "satpam");
+    const adminAuth = await loginAs(srv.baseUrl, "admin");
     const tokenRes = await fetch(`${srv.baseUrl}/api/session-token`);
     const { token } = await tokenRes.json();
 
@@ -212,7 +263,7 @@ test("Active incidents endpoint & 3D status aliases work end-to-end", async () =
     assert.equal(created.status_3d, "baru");
 
     const activeRes = await fetch(`${srv.baseUrl}/api/incidents/active`, {
-      headers: { Authorization: `Bearer ${secAuth.token}` },
+      headers: { Authorization: `Bearer ${adminAuth.token}` },
     });
     assert.equal(activeRes.status, 200);
     const activeData = await activeRes.json();
@@ -222,22 +273,22 @@ test("Active incidents endpoint & 3D status aliases work end-to-end", async () =
       method: "PATCH",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${secAuth.token}`,
+        Authorization: `Bearer ${adminAuth.token}`,
       },
-      body: JSON.stringify({ status: "ditangani", ditangani_oleh: "KEAMANAN" }),
+      body: JSON.stringify({ status: "ditangani", ditangani_oleh: "ADMIN" }),
     });
     assert.equal(handleRes.status, 200);
     const handled = (await handleRes.json()).incident;
     assert.equal(handled.status, "ACK");
     assert.equal(handled.status_3d, "ditangani");
-    assert.equal(handled.ditangani_oleh, "KEAMANAN");
+    assert.equal(handled.ditangani_oleh, "ADMIN");
     assert.ok(handled.ditangani_pada);
 
     const finishRes = await fetch(`${srv.baseUrl}/api/laporan/${created.id}/status`, {
       method: "PATCH",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${secAuth.token}`,
+        Authorization: `Bearer ${adminAuth.token}`,
       },
       body: JSON.stringify({ status: "selesai" }),
     });
@@ -248,7 +299,7 @@ test("Active incidents endpoint & 3D status aliases work end-to-end", async () =
     assert.ok(finished.selesai_pada);
 
     const activeAfter = await fetch(`${srv.baseUrl}/api/incidents/active`, {
-      headers: { Authorization: `Bearer ${secAuth.token}` },
+      headers: { Authorization: `Bearer ${adminAuth.token}` },
     });
     const activeAfterData = await activeAfter.json();
     assert.ok(!activeAfterData.incidents.some((i) => i.id === created.id));

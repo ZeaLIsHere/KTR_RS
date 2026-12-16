@@ -2,7 +2,7 @@ export type ViolationType = "ROKOK" | "VAPE";
 export type IncidentStatus = "OPEN" | "ACK" | "ESCALATED" | "CLOSED";
 export type Status3D = "baru" | "ditangani" | "selesai";
 export type IncidentSource = "QR_ANONIM" | "STAF_POLI";
-export type StaffRole = "KEAMANAN" | "STAF_POLI" | "TIM_KTR";
+export type StaffRole = "ADMIN" | "TIM_KTR" | "KEAMANAN";
 
 export interface StaffUser {
   id: string;

@@ -6,6 +6,7 @@ import {
   Clock,
   ExternalLink,
   MapPin,
+  ShieldAlert,
   ShieldCheck,
   X,
 } from "lucide-react";
@@ -20,16 +21,25 @@ interface ZoneDetailPanelProps {
   zone: Zone;
   summary: ZoneAlertSummary | undefined;
   onClose: () => void;
+  satpamMode?: boolean;
+  onUpdated?: () => void;
 }
 
-export function ZoneDetailPanel({ zone, summary, onClose }: ZoneDetailPanelProps) {
+export function ZoneDetailPanel({
+  zone,
+  summary,
+  onClose,
+  satpamMode = false,
+  onUpdated,
+}: ZoneDetailPanelProps) {
   const { user } = useAuth();
-  const { unit, applyIncidentUpdate } = useIncidents();
+  const { applyIncidentUpdate } = useIncidents();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [noteById, setNoteById] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
-  const canUpdateStatus = user?.role === "KEAMANAN" || user?.role === "TIM_KTR";
 
+  const role = user?.role ?? "TIM_KTR";
+  const isTriageRole = role === "ADMIN" || role === "TIM_KTR";
   const incidents = summary?.incidents ?? [];
   const criticalStatus = summary?.criticalStatus ?? "selesai";
 
@@ -45,10 +55,10 @@ export function ZoneDetailPanel({ zone, summary, onClose }: ZoneDetailPanelProps
       const res = await api.updateIncidentStatus(
         incidentId,
         nextStatus,
-        customNote || defaultNote,
-        unit
+        customNote || defaultNote
       );
       applyIncidentUpdate(res.incident);
+      onUpdated?.();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Gagal memperbarui status laporan.");
     } finally {
@@ -83,7 +93,7 @@ export function ZoneDetailPanel({ zone, summary, onClose }: ZoneDetailPanelProps
         {criticalStatus === "baru" ? (
           <span className="status-pill status-pill-danger">
             <AlertTriangle size={14} strokeWidth={1.8} aria-hidden="true" />
-            Alert Baru ({incidents.length} aktif)
+            {satpamMode ? `Eskalasi Satpam (${incidents.length})` : `Laporan Baru (${incidents.length} aktif)`}
           </span>
         ) : criticalStatus === "ditangani" ? (
           <span className="status-pill status-pill-warn">
@@ -107,16 +117,20 @@ export function ZoneDetailPanel({ zone, summary, onClose }: ZoneDetailPanelProps
       {incidents.length === 0 ? (
         <div style={{ fontSize: 13.5, color: "var(--ink-secondary)" }}>
           <p style={{ margin: "0 0 12px" }}>
-            Tidak ada pelanggaran KTR aktif di zona ini. Seluruh laporan sebelumnya telah diselesaikan.
+            {satpamMode
+              ? "Tidak ada permintaan Satpam aktif pada zona ini."
+              : "Tidak ada pelanggaran KTR aktif di zona ini. Seluruh laporan sebelumnya telah diselesaikan."}
           </p>
-          <Link
-            to={`/lapor?zona=${encodeURIComponent(zone.kode)}`}
-            className="btn btn-secondary"
-            style={{ minHeight: 34, fontSize: 13 }}
-          >
-            Buka form laporan QR zona ini
-            <ExternalLink size={14} strokeWidth={1.5} aria-hidden="true" />
-          </Link>
+          {role === "ADMIN" && (
+            <Link
+              to={`/lapor?zona=${encodeURIComponent(zone.kode)}`}
+              className="btn btn-secondary"
+              style={{ minHeight: 34, fontSize: 13 }}
+            >
+              Buka form laporan QR zona ini
+              <ExternalLink size={14} strokeWidth={1.5} aria-hidden="true" />
+            </Link>
+          )}
         </div>
       ) : (
         <div className="form-stack" style={{ gap: 12 }}>
@@ -127,22 +141,49 @@ export function ZoneDetailPanel({ zone, summary, onClose }: ZoneDetailPanelProps
                 border: "1px solid var(--border-strong)",
                 borderRadius: "var(--radius-md)",
                 padding: 12,
-                backgroundColor: inc.status_3d === "baru" ? "var(--danger-bg)" : "var(--warn-bg)",
+                backgroundColor:
+                  inc.status === "OPEN" || inc.status === "ESCALATED"
+                    ? "var(--danger-bg)"
+                    : "var(--warn-bg)",
               }}
             >
-              <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 6 }}>
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  gap: 8,
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  marginBottom: 6,
+                }}
+              >
                 <span className="mono" style={{ fontSize: 12, fontWeight: 600 }}>
                   {inc.id}
                 </span>
                 <StatusBadge status={inc.status} />
               </div>
 
-              <div style={{ fontSize: 12.5, color: "var(--ink-secondary)", display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 6 }}>
+              <div
+                style={{
+                  fontSize: 12.5,
+                  color: "var(--ink-secondary)",
+                  display: "flex",
+                  gap: 8,
+                  flexWrap: "wrap",
+                  marginBottom: 6,
+                }}
+              >
                 <TypeBadge jenis={inc.jenis} />
                 <span>·</span>
                 <span>{SourceLabel({ sumber: inc.sumber })}</span>
                 <span>·</span>
-                <span>{new Date(inc.created_at).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>
+                <span>
+                  {new Date(inc.created_at).toLocaleTimeString("id-ID", {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    second: "2-digit",
+                  })}
+                </span>
               </div>
 
               {inc.catatan && (
@@ -151,73 +192,101 @@ export function ZoneDetailPanel({ zone, summary, onClose }: ZoneDetailPanelProps
                 </p>
               )}
 
-              {inc.foto_url && (
-                <img
-                  src={inc.foto_url}
-                  alt={`Bukti lokasi ${zone.nama}`}
-                  style={{ width: "100%", maxHeight: 140, objectFit: "cover", borderRadius: 6, marginBottom: 8 }}
-                />
-              )}
-
               {inc.ditangani_oleh && (
                 <div style={{ fontSize: 12, color: "var(--ink-secondary)", marginBottom: 8 }}>
-                  Ditangani oleh: <strong>{inc.ditangani_oleh}</strong>
+                  Oleh: <strong>{inc.ditangani_oleh}</strong>
                   {inc.tindak_lanjut ? ` — ${inc.tindak_lanjut}` : ""}
                 </div>
               )}
 
-              {canUpdateStatus ? (
-                <>
-                  <div className="field" style={{ marginBottom: 8 }}>
-                    <label htmlFor={`note-${inc.id}`} style={{ fontSize: 12 }}>
-                      Catatan tindakan (opsional)
-                    </label>
-                    <input
-                      id={`note-${inc.id}`}
-                      type="text"
-                      className="input"
-                      style={{ minHeight: 34, padding: "4px 10px", fontSize: 12.5, backgroundColor: "var(--bg-surface)" }}
-                      maxLength={180}
-                      value={noteById[inc.id] ?? ""}
-                      onChange={(e) => setNoteById((prev) => ({ ...prev, [inc.id]: e.target.value }))}
-                      placeholder="Contoh: Petugas telah menegur secara persuasif."
-                    />
-                  </div>
+              <div className="field" style={{ marginBottom: 8 }}>
+                <label htmlFor={`note-${inc.id}`} style={{ fontSize: 12 }}>
+                  Catatan tindakan (opsional)
+                </label>
+                <input
+                  id={`note-${inc.id}`}
+                  type="text"
+                  className="input"
+                  style={{
+                    minHeight: 34,
+                    padding: "4px 10px",
+                    fontSize: 12.5,
+                    backgroundColor: "var(--bg-surface)",
+                  }}
+                  maxLength={180}
+                  value={noteById[inc.id] ?? ""}
+                  onChange={(e) => setNoteById((prev) => ({ ...prev, [inc.id]: e.target.value }))}
+                  placeholder={
+                    satpamMode
+                      ? "Contoh: Pelanggar sudah ditegur dan meninggalkan area RS."
+                      : "Contoh: Tim menuju lokasi atau minta bantuan Satpam."
+                  }
+                />
+              </div>
 
-                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                    {(inc.status === "OPEN" || inc.status_3d === "baru") && (
-                      <button
-                        type="button"
-                        className="btn btn-warn"
-                        style={{ minHeight: 34, padding: "4px 12px", fontSize: 12.5 }}
-                        disabled={busyId === inc.id}
-                        onClick={() =>
-                          handleAction(inc.id, "ditangani", "Petugas keamanan menuju lokasi untuk penanganan.")
-                        }
-                      >
-                        <Clock size={14} strokeWidth={1.6} aria-hidden="true" />
-                        Tandai Ditangani
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      style={{ minHeight: 34, padding: "4px 12px", fontSize: 12.5 }}
-                      disabled={busyId === inc.id}
-                      onClick={() =>
-                        handleAction(inc.id, "selesai", "Pelanggar telah diarahkan keluar kawasan rumah sakit.")
-                      }
-                    >
-                      <CheckCircle2 size={14} strokeWidth={1.6} aria-hidden="true" />
-                      Selesai
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <div style={{ fontSize: 12, color: "var(--ink-muted)" }}>
-                  Tindak lanjut status SLA dikelola oleh Regu Keamanan atau Tim KTR.
-                </div>
-              )}
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                {!satpamMode && isTriageRole && inc.status === "OPEN" && (
+                  <button
+                    type="button"
+                    className="btn btn-warn"
+                    style={{ minHeight: 34, padding: "4px 12px", fontSize: 12.5 }}
+                    disabled={busyId === inc.id}
+                    onClick={() =>
+                      handleAction(inc.id, "ACK", "Tim KTR menangani langsung di lokasi.")
+                    }
+                  >
+                    <Clock size={14} strokeWidth={1.6} aria-hidden="true" />
+                    Tangani Sendiri
+                  </button>
+                )}
+
+                {!satpamMode && isTriageRole && (inc.status === "OPEN" || inc.status === "ACK") && (
+                  <button
+                    type="button"
+                    className="btn"
+                    style={{
+                      minHeight: 34,
+                      padding: "4px 12px",
+                      fontSize: 12.5,
+                      backgroundColor: "var(--danger-text)",
+                      color: "#ffffff",
+                      borderColor: "var(--danger-text)",
+                    }}
+                    disabled={busyId === inc.id}
+                    onClick={() =>
+                      handleAction(
+                        inc.id,
+                        "ESCALATED",
+                        "Tim KTR meminta Satpam menuju lokasi untuk penindakan."
+                      )
+                    }
+                  >
+                    <ShieldAlert size={14} strokeWidth={1.6} aria-hidden="true" />
+                    Minta Satpam
+                  </button>
+                )}
+
+                {(inc.status === "ESCALATED" || (!satpamMode && isTriageRole)) && (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    style={{ minHeight: 34, padding: "4px 12px", fontSize: 12.5 }}
+                    disabled={busyId === inc.id}
+                    onClick={() =>
+                      handleAction(
+                        inc.id,
+                        "CLOSED",
+                        satpamMode
+                          ? "Satpam telah menindaklanjuti dan menertibkan area."
+                          : "Pelanggar telah diarahkan keluar kawasan rumah sakit."
+                      )
+                    }
+                  >
+                    <CheckCircle2 size={14} strokeWidth={1.6} aria-hidden="true" />
+                    Selesai
+                  </button>
+                )}
+              </div>
             </article>
           ))}
         </div>

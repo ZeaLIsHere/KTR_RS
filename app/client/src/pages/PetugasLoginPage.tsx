@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowLeft, LockKeyhole } from "lucide-react";
+import { LockKeyhole, QrCode, ShieldCheck } from "lucide-react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 
@@ -13,7 +13,7 @@ export function PetugasLoginPage() {
   const [error, setError] = useState("");
 
   if (!loading && user) {
-    return <Navigate to="/petugas" replace />;
+    return <Navigate to={user.role === "KEAMANAN" ? "/satpam" : "/"} replace />;
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -23,8 +23,8 @@ export function PetugasLoginPage() {
     setSubmitting(true);
 
     try {
-      await login(username, password);
-      navigate("/petugas", { replace: true });
+      const loggedIn = await login(username, password);
+      navigate(loggedIn.role === "KEAMANAN" ? "/satpam" : "/", { replace: true });
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Gagal masuk ke portal petugas.");
     } finally {
@@ -35,29 +35,22 @@ export function PetugasLoginPage() {
   return (
     <div className="qr-mobile-shell">
       <div className="qr-mobile-card">
-        <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", marginBottom: 12 }}>
-          <Link
-            to="/"
-            style={{
-              fontSize: 12.5,
-              color: "var(--ink-secondary)",
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 6,
-              textDecoration: "none",
-            }}
-          >
-            <ArrowLeft size={16} strokeWidth={1.5} aria-hidden="true" />
-            Web utama publik
-          </Link>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}>
+          <div className="brand-mark" aria-hidden="true">
+            <ShieldCheck size={18} strokeWidth={1.75} />
+          </div>
+          <div>
+            <div className="brand-title">KTR Rumah Sakit</div>
+            <div className="brand-sub">Kawasan Tanpa Rokok &amp; Vape 100%</div>
+          </div>
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
-          <LockKeyhole size={20} strokeWidth={1.6} color="var(--accent)" aria-hidden="true" />
-          <h1 style={{ margin: 0, fontSize: 20, fontWeight: 600 }}>Login Portal Petugas</h1>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+          <LockKeyhole size={18} strokeWidth={1.6} color="var(--accent)" aria-hidden="true" />
+          <h1 style={{ margin: 0, fontSize: 19, fontWeight: 600 }}>Login Petugas KTR</h1>
         </div>
         <p style={{ margin: "0 0 18px", fontSize: 13.5, color: "var(--ink-secondary)" }}>
-          Masuk menggunakan akun unit untuk mengakses Denah 3D, piket keamanan SLA, dan audit KTR.
+          Masuk sebagai Admin, Tim KTR, atau Satpam untuk memantau dan menindaklanjuti laporan pelanggaran.
         </p>
 
         <form className="form-stack" onSubmit={handleSubmit} aria-label="Formulir Login Petugas">
@@ -71,7 +64,7 @@ export function PetugasLoginPage() {
               autoComplete="username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              placeholder="Contoh: satpam"
+              placeholder="admin / timktr / satpam"
               required
             />
           </div>
@@ -86,7 +79,7 @@ export function PetugasLoginPage() {
               autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Masukkan password akun unit"
+              placeholder="Masukkan password akun"
               required
             />
           </div>
@@ -98,7 +91,7 @@ export function PetugasLoginPage() {
           )}
 
           <button type="submit" className="btn btn-primary btn-lg" disabled={submitting}>
-            {submitting ? "Memverifikasi Akun..." : "Masuk ke Portal Petugas"}
+            {submitting ? "Memverifikasi Akun..." : "Masuk"}
           </button>
         </form>
 
@@ -109,13 +102,34 @@ export function PetugasLoginPage() {
             borderTop: "1px solid var(--border)",
             fontSize: 12,
             color: "var(--ink-muted)",
-            lineHeight: 1.5,
+            lineHeight: 1.6,
           }}
         >
-          Akun unit operasional: <span className="mono">satpam</span> (Keamanan),{" "}
-          <span className="mono">stafpoli</span> (Staf Poli),{" "}
-          <span className="mono">timktr</span> (Tim KTR). Password default:{" "}
-          <span className="mono">ktr2026</span>
+          <div>
+            Akun unit: <span className="mono">admin</span> (Semua akses),{" "}
+            <span className="mono">timktr</span> (Peta 3D),{" "}
+            <span className="mono">satpam</span> (Tugas eskalasi).
+          </div>
+          <div>
+            Password default: <span className="mono">ktr2026</span>
+          </div>
+          <div style={{ marginTop: 10 }}>
+            <Link
+              to="/lapor?zona=POLI_ANAK_L1"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 6,
+                fontSize: 12.5,
+                color: "var(--accent)",
+                fontWeight: 500,
+                textDecoration: "none",
+              }}
+            >
+              <QrCode size={14} strokeWidth={1.6} aria-hidden="true" />
+              Simulasi Form Scan QR Pengunjung
+            </Link>
+          </div>
         </div>
       </div>
     </div>

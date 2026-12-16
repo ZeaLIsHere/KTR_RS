@@ -1,7 +1,7 @@
 const crypto = require("node:crypto");
 
 const TOKEN_TTL_SECONDS = 12 * 60 * 60; // 12 jam per shift
-const ALLOWED_ROLES = new Set(["KEAMANAN", "STAF_POLI", "TIM_KTR"]);
+const ALLOWED_ROLES = new Set(["ADMIN", "TIM_KTR", "KEAMANAN"]);
 
 /** Hash plaintext password with a random 16-byte salt using scrypt. */
 function hashPassword(password) {
@@ -53,41 +53,44 @@ function resolveSigningSecret(db, explicitSecret) {
 }
 
 function seedDefaultStaff(db, initialPassword) {
-  const count = db.prepare("SELECT COUNT(*) AS cnt FROM staff_users").get().cnt;
-  if (count > 0) return;
+  db.prepare("DELETE FROM staff_users WHERE username = 'stafpoli'").run();
 
   const defaultAccounts = [
     {
-      id: "USR-SEC-01",
-      username: "satpam",
-      display_name: "Regu Piket Keamanan",
-      role: "KEAMANAN",
-      unit_label: "Pos Utama",
-    },
-    {
-      id: "USR-POL-01",
-      username: "stafpoli",
-      display_name: "Staf Poli & Kebersihan",
-      role: "STAF_POLI",
-      unit_label: "Poli KIA & Anak",
+      id: "USR-ADM-01",
+      username: "admin",
+      display_name: "Administrator KTR",
+      role: "ADMIN",
+      unit_label: "Akses Penuh",
     },
     {
       id: "USR-KTR-01",
       username: "timktr",
-      display_name: "Tim KTR & Manajemen IT",
+      display_name: "Tim KTR",
       role: "TIM_KTR",
-      unit_label: "Evaluasi",
+      unit_label: "Monitoring 3D",
+    },
+    {
+      id: "USR-SEC-01",
+      username: "satpam",
+      display_name: "Regu Piket Satpam",
+      role: "KEAMANAN",
+      unit_label: "Pos Keamanan",
     },
   ];
 
   const pwHash = hashPassword(initialPassword);
   const createdAt = new Date().toISOString();
-  const insert = db.prepare(
+  const upsert = db.prepare(
     `INSERT INTO staff_users (id, username, display_name, role, unit_label, password_hash, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`
+     VALUES (?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(username) DO UPDATE SET
+       display_name = excluded.display_name,
+       role = excluded.role,
+       unit_label = excluded.unit_label`
   );
   for (const acc of defaultAccounts) {
-    insert.run(acc.id, acc.username, acc.display_name, acc.role, acc.unit_label, pwHash, createdAt);
+    upsert.run(acc.id, acc.username, acc.display_name, acc.role, acc.unit_label, pwHash, createdAt);
   }
 }
 

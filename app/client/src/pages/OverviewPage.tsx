@@ -23,11 +23,14 @@ import {
   type MappingDiagnostic,
 } from "../components/HospitalScene3D";
 import { ZoneDetailPanel } from "../components/ZoneDetailPanel";
+import { useAuth } from "../context/AuthContext";
 import { useIncidents } from "../context/IncidentsContext";
 import type { Incident } from "../types";
 import { isAudioLockedByBrowser, playAlertChime, unlockAlertAudio } from "../utils/alertAudio";
 
 export function OverviewPage() {
+  const { user } = useAuth();
+  const isAdmin = user?.role === "ADMIN";
   const { zones, zoneSummaries, sseConnected, activeIncidents, lastNewIncident, newIncidentSeq } =
     useIncidents();
   const [diagnostic, setDiagnostic] = useState<MappingDiagnostic | null>(null);
@@ -130,7 +133,7 @@ export function OverviewPage() {
   return (
     <div>
       <div className="page-header">
-        <h1 className="page-title">Dashboard</h1>
+        <h1 className="page-title">Peta 3D &amp; Triase Laporan KTR</h1>
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
           <span
             style={{
@@ -174,14 +177,18 @@ export function OverviewPage() {
             </button>
           )}
 
-          <Link to="/lapor?zona=POLI_ANAK_L1" className="btn btn-primary">
-            <QrCode size={16} strokeWidth={1.5} aria-hidden="true" />
-            Buka kanal laporan QR
-          </Link>
-          <Link to="/petugas/satpam" className="btn btn-secondary">
-            <ShieldAlert size={16} strokeWidth={1.5} aria-hidden="true" />
-            Piket keamanan
-          </Link>
+          {isAdmin && (
+            <>
+              <Link to="/lapor?zona=POLI_ANAK_L1" className="btn btn-primary">
+                <QrCode size={16} strokeWidth={1.5} aria-hidden="true" />
+                Simulasi QR
+              </Link>
+              <Link to="/satpam" className="btn btn-secondary">
+                <ShieldAlert size={16} strokeWidth={1.5} aria-hidden="true" />
+                Tugas Satpam
+              </Link>
+            </>
+          )}
         </div>
       </div>
 
@@ -406,13 +413,15 @@ export function OverviewPage() {
                         >
                           Fokus 3D
                         </button>
-                        <Link
-                          to={`/lapor?zona=${encodeURIComponent(z.kode)}`}
-                          className="btn btn-secondary"
-                          style={{ minHeight: 32, padding: "4px 10px", fontSize: 12.5, whiteSpace: "nowrap" }}
-                        >
-                          Form QR
-                        </Link>
+                        {isAdmin && (
+                          <Link
+                            to={`/lapor?zona=${encodeURIComponent(z.kode)}`}
+                            className="btn btn-secondary"
+                            style={{ minHeight: 32, padding: "4px 10px", fontSize: 12.5, whiteSpace: "nowrap" }}
+                          >
+                            Form QR
+                          </Link>
+                        )}
                       </div>
                     </td>
                   </tr>
