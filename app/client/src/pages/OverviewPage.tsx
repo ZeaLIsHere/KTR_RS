@@ -9,7 +9,6 @@ import {
   Layers,
   QrCode,
   RotateCcw,
-  ShieldAlert,
   ShieldCheck,
   Volume2,
   VolumeX,
@@ -178,16 +177,10 @@ export function OverviewPage() {
           )}
 
           {isAdmin && (
-            <>
-              <Link to="/lapor?zona=POLI_ANAK_L1" className="btn btn-primary">
-                <QrCode size={16} strokeWidth={1.5} aria-hidden="true" />
-                Simulasi QR
-              </Link>
-              <Link to="/satpam" className="btn btn-secondary">
-                <ShieldAlert size={16} strokeWidth={1.5} aria-hidden="true" />
-                Tugas Satpam
-              </Link>
-            </>
+            <Link to="/lapor?zona=POLI_ANAK_L1" className="btn btn-primary">
+              <QrCode size={16} strokeWidth={1.5} aria-hidden="true" />
+              Simulasi QR
+            </Link>
           )}
         </div>
       </div>

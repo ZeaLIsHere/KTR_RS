@@ -102,34 +102,23 @@ export function PetugasLoginPage() {
             borderTop: "1px solid var(--border)",
             fontSize: 12,
             color: "var(--ink-muted)",
-            lineHeight: 1.6,
           }}
         >
-          <div>
-            Akun unit: <span className="mono">admin</span> (Semua akses),{" "}
-            <span className="mono">timktr</span> (Peta 3D),{" "}
-            <span className="mono">satpam</span> (Tugas eskalasi).
-          </div>
-          <div>
-            Password default: <span className="mono">ktr2026</span>
-          </div>
-          <div style={{ marginTop: 10 }}>
-            <Link
-              to="/lapor?zona=POLI_ANAK_L1"
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 6,
-                fontSize: 12.5,
-                color: "var(--accent)",
-                fontWeight: 500,
-                textDecoration: "none",
-              }}
-            >
-              <QrCode size={14} strokeWidth={1.6} aria-hidden="true" />
-              Simulasi Form Scan QR Pengunjung
-            </Link>
-          </div>
+          <Link
+            to="/lapor?zona=POLI_ANAK_L1"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+              fontSize: 12.5,
+              color: "var(--accent)",
+              fontWeight: 500,
+              textDecoration: "none",
+            }}
+          >
+            <QrCode size={14} strokeWidth={1.6} aria-hidden="true" />
+            Simulasi Form Scan QR Pengunjung
+          </Link>
         </div>
       </div>
     </div>

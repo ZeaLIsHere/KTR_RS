@@ -21,7 +21,7 @@ interface NavItemConfig {
 
 const NAV_ITEMS: NavItemConfig[] = [
   { to: "/", label: "Peta 3D & Laporan", icon: Activity, badgeType: "active", roles: ["ADMIN", "TIM_KTR"] },
-  { to: "/satpam", label: "Tugas Satpam", icon: ShieldAlert, badgeType: "escalated", roles: ["ADMIN", "KEAMANAN"] },
+  { to: "/satpam", label: "Tugas Satpam", icon: ShieldAlert, badgeType: "escalated", roles: ["KEAMANAN"] },
   { to: "/analitik", label: "Analitik & Audit", icon: BarChart3, roles: ["ADMIN"] },
   { to: "/qr-poster", label: "Poster QR Zona", icon: QrCode, roles: ["ADMIN"] },
 ];

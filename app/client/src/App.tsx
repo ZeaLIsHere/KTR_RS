@@ -38,7 +38,7 @@ function ProtectedRootPortal() {
           />
           <Route
             path="satpam"
-            element={user.role === "TIM_KTR" ? <Navigate to="/" replace /> : <SatpamPage />}
+            element={user.role === "KEAMANAN" ? <SatpamPage /> : <Navigate to="/" replace />}
           />
           <Route
             path="analitik"
