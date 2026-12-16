@@ -1,12 +1,14 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const express = require("express");
+const { createAuthService } = require("./auth");
 const { createDatabase } = require("./db");
 const { createPrivacyGate } = require("./privacyGate");
 const { createSlaEngine, SLA_TARGET_SECONDS } = require("./slaEngine");
 
 function createApp(options = {}) {
   const db = createDatabase(options.dbPath);
+  const auth = createAuthService(db, options.authOptions);
   const privacyGate = createPrivacyGate(db, options.privacyOptions);
   const slaEngine = createSlaEngine(db);
 
@@ -16,13 +18,30 @@ function createApp(options = {}) {
     const allowedOrigin = process.env.CORS_ORIGIN || "*";
     res.setHeader("Access-Control-Allow-Origin", allowedOrigin);
     res.setHeader("Access-Control-Allow-Methods", "GET,POST,PATCH,OPTIONS");
-    res.setHeader("Access-Control-Allow-Headers", "Content-Type, x-ktr-token, x-staff-unit");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, x-ktr-token, x-staff-unit");
     if (req.method === "OPTIONS") {
       return res.sendStatus(204);
     }
     return next();
   });
   app.use(express.json({ limit: "32kb" }));
+
+  // Staff authentication endpoints
+  app.post("/api/auth/login", (req, res) => {
+    const result = auth.login(req.body?.username, req.body?.password);
+    if (!result.ok) {
+      return res.status(result.status).json({ error: result.error });
+    }
+    return res.json({ token: result.token, user: result.user });
+  });
+
+  app.get("/api/auth/me", auth.requireAuth(), (req, res) => {
+    return res.json({ user: req.user });
+  });
+
+  app.post("/api/auth/logout", (_req, res) => {
+    return res.json({ ok: true });
+  });
 
   app.get("/api/health", (_req, res) => {
     res.json({ ok: true, service: "ktr-rs-api", slaTargetSeconds: SLA_TARGET_SECONDS });
@@ -37,7 +56,7 @@ function createApp(options = {}) {
     res.json({ zones });
   });
 
-  app.get("/api/stream", (req, res) => {
+  app.get("/api/stream", auth.requireAuth({ allowQueryToken: true }), (req, res) => {
     res.setHeader("Content-Type", "text/event-stream");
     res.setHeader("Cache-Control", "no-cache");
     res.setHeader("Connection", "keep-alive");
@@ -59,7 +78,7 @@ function createApp(options = {}) {
     });
   });
 
-  app.get("/api/incidents", (_req, res) => {
+  app.get("/api/incidents", auth.requireAuth(), (_req, res) => {
     const rows = db
       .prepare(
         `SELECT i.*, z.nama AS nama_zona, z.lantai, z.lantai_num, z.kategori, z.zone_id
@@ -72,7 +91,7 @@ function createApp(options = {}) {
     res.json({ incidents: rows.map(slaEngine.enrichIncident) });
   });
 
-  app.get("/api/incidents/active", (_req, res) => {
+  app.get("/api/incidents/active", auth.requireAuth(), (_req, res) => {
     const rows = db
       .prepare(
         `SELECT i.*, z.nama AS nama_zona, z.lantai, z.lantai_num, z.kategori, z.zone_id
@@ -102,7 +121,12 @@ function createApp(options = {}) {
       return res.status(201).json({ incident: created });
     }
 
-    // Internal staff report (requires valid zone & jenis, never stores personal identity)
+    // Internal staff report requires valid staff session token
+    const staffUser = auth.authenticateRequest(req);
+    if (!staffUser) {
+      return res.status(401).json({ error: "Autentikasi petugas diperlukan untuk mencatat laporan internal." });
+    }
+
     const kodeZona = typeof req.body?.kode_zona === "string" ? req.body.kode_zona.trim().toUpperCase() : "";
     const jenis = typeof req.body?.jenis === "string" ? req.body.jenis.trim().toUpperCase() : "";
     const zone = db.prepare("SELECT kode FROM zones WHERE kode = ?").get(kodeZona);
@@ -125,8 +149,7 @@ function createApp(options = {}) {
   const handleStatusUpdate = (req, res) => {
     const handledBy =
       (typeof req.body?.ditangani_oleh === "string" && req.body.ditangani_oleh.trim()) ||
-      req.get("x-staff-unit") ||
-      "Regu Piket Keamanan";
+      `${req.user.display_name} (${req.user.username})`;
     const result = slaEngine.transitionStatus(
       req.params.id,
       req.body?.status,
@@ -139,11 +162,21 @@ function createApp(options = {}) {
     return res.json({ incident: result.incident });
   };
 
-  app.patch("/api/incidents/:id/status", handleStatusUpdate);
-  app.patch("/api/laporan/:id/status", handleStatusUpdate);
+  app.patch(
+    "/api/incidents/:id/status",
+    auth.requireAuth(),
+    auth.requireRole(["KEAMANAN", "TIM_KTR"]),
+    handleStatusUpdate
+  );
+  app.patch(
+    "/api/laporan/:id/status",
+    auth.requireAuth(),
+    auth.requireRole(["KEAMANAN", "TIM_KTR"]),
+    handleStatusUpdate
+  );
 
   // Analytics & Zero-PII Audit Dashboard
-  app.get("/api/analytics", (_req, res) => {
+  app.get("/api/analytics", auth.requireAuth(), (_req, res) => {
     const incidents = db
       .prepare(
         `SELECT i.*, z.nama AS nama_zona, z.prioritas

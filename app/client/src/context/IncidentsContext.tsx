@@ -9,10 +9,11 @@ import {
   type ReactNode,
 } from "react";
 import { api, apiUrl } from "../api";
-import type { Incident, Zone } from "../types";
+import { useAuth } from "./AuthContext";
+import type { Incident, StaffRole, Zone } from "../types";
 import { summarizeZones, type ZoneAlertSummary } from "../utils/zoneStatus";
 
-export type StaffUnit = "KEAMANAN" | "STAF_POLI" | "TIM_KTR";
+export type StaffUnit = StaffRole;
 
 interface IncidentsContextValue {
   zones: Zone[];
@@ -22,7 +23,6 @@ interface IncidentsContextValue {
   lastNewIncident: Incident | null;
   newIncidentSeq: number;
   unit: StaffUnit;
-  setUnit: (unit: StaffUnit) => void;
   refreshActive: () => Promise<void>;
   applyIncidentUpdate: (incident: Incident) => void;
 }
@@ -30,20 +30,21 @@ interface IncidentsContextValue {
 const IncidentsContext = createContext<IncidentsContextValue | null>(null);
 
 export function IncidentsProvider({ children }: { children: ReactNode }) {
+  const { token, user } = useAuth();
   const [zones, setZones] = useState<Zone[]>([]);
   const [activeIncidents, setActiveIncidents] = useState<Incident[]>([]);
   const [sseConnected, setSseConnected] = useState(false);
   const [lastNewIncident, setLastNewIncident] = useState<Incident | null>(null);
   const [newIncidentSeq, setNewIncidentSeq] = useState(0);
-  const [unit, setUnit] = useState<StaffUnit>("KEAMANAN");
 
   const hasConnectedOnceRef = useRef(false);
 
   const refreshActive = useCallback(async () => {
+    if (!token) return;
     const [zRes, incRes] = await Promise.all([api.getZones(), api.getActiveIncidents()]);
     setZones(zRes.zones);
     setActiveIncidents(incRes.incidents);
-  }, []);
+  }, [token]);
 
   const applyIncidentUpdate = useCallback((incident: Incident) => {
     setActiveIncidents((prev) => {
@@ -56,14 +57,15 @@ export function IncidentsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (!token) return;
+
     refreshActive().catch(() => {});
 
-    const es = new EventSource(apiUrl("/api/stream"));
+    const es = new EventSource(apiUrl(`/api/stream?token=${encodeURIComponent(token)}`));
 
     es.addEventListener("connected", () => {
       setSseConnected(true);
       if (hasConnectedOnceRef.current) {
-        // Re-sync missed events cleanly after reconnect
         api
           .getActiveIncidents()
           .then((res) => setActiveIncidents(res.incidents))
@@ -98,13 +100,16 @@ export function IncidentsProvider({ children }: { children: ReactNode }) {
 
     return () => {
       es.close();
+      setSseConnected(false);
     };
-  }, [refreshActive, applyIncidentUpdate]);
+  }, [token, refreshActive, applyIncidentUpdate]);
 
   const zoneSummaries = useMemo(
     () => summarizeZones(zones, activeIncidents),
     [zones, activeIncidents]
   );
+
+  const unit: StaffUnit = user?.role ?? "KEAMANAN";
 
   const value = useMemo<IncidentsContextValue>(
     () => ({
@@ -115,7 +120,6 @@ export function IncidentsProvider({ children }: { children: ReactNode }) {
       lastNewIncident,
       newIncidentSeq,
       unit,
-      setUnit,
       refreshActive,
       applyIncidentUpdate,
     }),
@@ -138,7 +142,7 @@ export function IncidentsProvider({ children }: { children: ReactNode }) {
 export function useIncidents() {
   const ctx = useContext(IncidentsContext);
   if (!ctx) {
-    throw new Error("useIncidents must be used inside IncidentsProvider");
+    throw new Error("useIncidents harus digunakan di dalam IncidentsProvider.");
   }
   return ctx;
 }

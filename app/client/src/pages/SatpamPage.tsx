@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { api, apiUrl } from "../api";
 import { SourceLabel, StatusBadge, TypeBadge } from "../components/StatusBadge";
+import { useAuth } from "../context/AuthContext";
 import type { Incident, IncidentStatus, ViolationType, Zone } from "../types";
 
 function playAlertTone() {
@@ -39,6 +40,8 @@ function formatTimer(seconds: number): string {
 }
 
 export function SatpamPage() {
+  const { token, user } = useAuth();
+  const canUpdateStatus = user?.role === "KEAMANAN" || user?.role === "TIM_KTR";
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [zones, setZones] = useState<Zone[]>([]);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -56,11 +59,12 @@ export function SatpamPage() {
   soundRef.current = soundEnabled;
 
   useEffect(() => {
+    if (!token) return;
     api.getIncidents().then((r) => setIncidents(r.incidents)).catch(() => {});
     api.getZones().then((r) => setZones(r.zones)).catch(() => {});
 
     const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
-    const es = new EventSource(apiUrl("/api/stream"));
+    const es = new EventSource(apiUrl(`/api/stream?token=${encodeURIComponent(token)}`));
 
     es.addEventListener("connected", () => setSseConnected(true));
     es.addEventListener("incident:created", (evt) => {
@@ -78,7 +82,7 @@ export function SatpamPage() {
       window.clearInterval(timer);
       es.close();
     };
-  }, []);
+  }, [token]);
 
   async function handleTransition(id: string, nextStatus: IncidentStatus, defaultNote: string) {
     setBusyId(id);
@@ -233,50 +237,56 @@ export function SatpamPage() {
                     )}
                   </div>
 
-                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                    {inc.status === "OPEN" && (
+                  {canUpdateStatus ? (
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                      {inc.status === "OPEN" && (
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          disabled={busyId === inc.id}
+                          onClick={() =>
+                            handleTransition(inc.id, "ACK", "Petugas keamanan sedang menuju lokasi.")
+                          }
+                        >
+                          1. ACK — Menuju Lokasi
+                        </button>
+                      )}
+                      {(inc.status === "OPEN" || inc.status === "ACK") && (
+                        <button
+                          type="button"
+                          className="btn btn-warn"
+                          disabled={busyId === inc.id}
+                          onClick={() =>
+                            handleTransition(
+                              inc.id,
+                              "ESCALATED",
+                              "Pelanggar menolak teguran awal; dilakukan eskalasi satpam & peringatan."
+                            )
+                          }
+                        >
+                          2. Eskalasi Satpam
+                        </button>
+                      )}
                       <button
                         type="button"
-                        className="btn btn-primary"
-                        disabled={busyId === inc.id}
-                        onClick={() =>
-                          handleTransition(inc.id, "ACK", "Petugas keamanan sedang menuju lokasi.")
-                        }
-                      >
-                        1. ACK — Menuju Lokasi
-                      </button>
-                    )}
-                    {(inc.status === "OPEN" || inc.status === "ACK") && (
-                      <button
-                        type="button"
-                        className="btn btn-warn"
+                        className="btn btn-secondary"
                         disabled={busyId === inc.id}
                         onClick={() =>
                           handleTransition(
                             inc.id,
-                            "ESCALATED",
-                            "Pelanggar menolak teguran awal; dilakukan eskalasi satpam & peringatan."
+                            "CLOSED",
+                            "Pelanggar telah diarahkan keluar dari area rumah sakit secara tertib."
                           )
                         }
                       >
-                        2. Eskalasi Satpam
+                        3. Selesai &amp; Tutup Insiden
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      disabled={busyId === inc.id}
-                      onClick={() =>
-                        handleTransition(
-                          inc.id,
-                          "CLOSED",
-                          "Pelanggar telah diarahkan keluar dari area rumah sakit secara tertib."
-                        )
-                      }
-                    >
-                      3. Selesai &amp; Tutup Insiden
-                    </button>
-                  </div>
+                    </div>
+                  ) : (
+                    <div style={{ fontSize: 12.5, color: "var(--ink-muted)" }}>
+                      Status SLA dikelola oleh Regu Keamanan atau Tim KTR.
+                    </div>
+                  )}
                 </div>
               );
             })}

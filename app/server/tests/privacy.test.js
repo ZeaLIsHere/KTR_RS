@@ -92,9 +92,63 @@ test("Anonymous QR report succeeds without PII and rate limiter blocks spam", as
   }
 });
 
+async function loginAs(baseUrl, username, password = "ktr2026") {
+  const res = await fetch(`${baseUrl}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password }),
+  });
+  assert.equal(res.status, 200);
+  return res.json();
+}
+
+test("Protected endpoints reject unauthenticated callers (401) and enforce RBAC (403)", async () => {
+  const srv = await startTestServer();
+  try {
+    const activeNoAuth = await fetch(`${srv.baseUrl}/api/incidents/active`);
+    assert.equal(activeNoAuth.status, 401);
+
+    const analyticsNoAuth = await fetch(`${srv.baseUrl}/api/analytics`);
+    assert.equal(analyticsNoAuth.status, 401);
+
+    const staffBypassAttempt = await fetch(`${srv.baseUrl}/api/incidents`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kode_zona: "POLI_ANAK_L1", jenis: "ROKOK", sumber: "STAF_POLI" }),
+    });
+    assert.equal(staffBypassAttempt.status, 401);
+
+    // STAF_POLI can submit internal report but cannot transition SLA status (403)
+    const stafAuth = await loginAs(srv.baseUrl, "stafpoli");
+    const staffReportRes = await fetch(`${srv.baseUrl}/api/incidents`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${stafAuth.token}`,
+      },
+      body: JSON.stringify({ kode_zona: "POLI_ANAK_L1", jenis: "ROKOK", sumber: "STAF_POLI" }),
+    });
+    assert.equal(staffReportRes.status, 201);
+    const { incident } = await staffReportRes.json();
+
+    const forbiddenPatch = await fetch(`${srv.baseUrl}/api/incidents/${incident.id}/status`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${stafAuth.token}`,
+      },
+      body: JSON.stringify({ status: "ACK" }),
+    });
+    assert.equal(forbiddenPatch.status, 403);
+  } finally {
+    await srv.close();
+  }
+});
+
 test("SLA engine transitions OPEN -> ACK -> ESCALATED -> CLOSED and records response duration", async () => {
   const srv = await startTestServer();
   try {
+    const secAuth = await loginAs(srv.baseUrl, "satpam");
     const tokenRes = await fetch(`${srv.baseUrl}/api/session-token`);
     const { token } = await tokenRes.json();
 
@@ -107,7 +161,10 @@ test("SLA engine transitions OPEN -> ACK -> ESCALATED -> CLOSED and records resp
 
     const ackRes = await fetch(`${srv.baseUrl}/api/incidents/${incident.id}/status`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${secAuth.token}`,
+      },
       body: JSON.stringify({ status: "ACK", tindak_lanjut: "Satpam menuju Poli Anak." }),
     });
     assert.equal(ackRes.status, 200);
@@ -117,7 +174,10 @@ test("SLA engine transitions OPEN -> ACK -> ESCALATED -> CLOSED and records resp
 
     const closeRes = await fetch(`${srv.baseUrl}/api/incidents/${incident.id}/status`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${secAuth.token}`,
+      },
       body: JSON.stringify({ status: "CLOSED", tindak_lanjut: "Pelanggar diarahkan keluar RS." }),
     });
     assert.equal(closeRes.status, 200);
@@ -132,6 +192,7 @@ test("SLA engine transitions OPEN -> ACK -> ESCALATED -> CLOSED and records resp
 test("Active incidents endpoint & 3D status aliases work end-to-end", async () => {
   const srv = await startTestServer();
   try {
+    const secAuth = await loginAs(srv.baseUrl, "satpam");
     const tokenRes = await fetch(`${srv.baseUrl}/api/session-token`);
     const { token } = await tokenRes.json();
 
@@ -150,14 +211,19 @@ test("Active incidents endpoint & 3D status aliases work end-to-end", async () =
     assert.equal(created.mesh_name, "zone_lobby-lt1");
     assert.equal(created.status_3d, "baru");
 
-    const activeRes = await fetch(`${srv.baseUrl}/api/incidents/active`);
+    const activeRes = await fetch(`${srv.baseUrl}/api/incidents/active`, {
+      headers: { Authorization: `Bearer ${secAuth.token}` },
+    });
     assert.equal(activeRes.status, 200);
     const activeData = await activeRes.json();
     assert.ok(activeData.incidents.some((i) => i.id === created.id));
 
     const handleRes = await fetch(`${srv.baseUrl}/api/laporan/${created.id}/status`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${secAuth.token}`,
+      },
       body: JSON.stringify({ status: "ditangani", ditangani_oleh: "KEAMANAN" }),
     });
     assert.equal(handleRes.status, 200);
@@ -169,7 +235,10 @@ test("Active incidents endpoint & 3D status aliases work end-to-end", async () =
 
     const finishRes = await fetch(`${srv.baseUrl}/api/laporan/${created.id}/status`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${secAuth.token}`,
+      },
       body: JSON.stringify({ status: "selesai" }),
     });
     assert.equal(finishRes.status, 200);
@@ -178,7 +247,9 @@ test("Active incidents endpoint & 3D status aliases work end-to-end", async () =
     assert.equal(finished.status_3d, "selesai");
     assert.ok(finished.selesai_pada);
 
-    const activeAfter = await fetch(`${srv.baseUrl}/api/incidents/active`);
+    const activeAfter = await fetch(`${srv.baseUrl}/api/incidents/active`, {
+      headers: { Authorization: `Bearer ${secAuth.token}` },
+    });
     const activeAfterData = await activeAfter.json();
     assert.ok(!activeAfterData.incidents.some((i) => i.id === created.id));
   } finally {

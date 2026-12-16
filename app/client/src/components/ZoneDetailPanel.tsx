@@ -10,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../api";
+import { useAuth } from "../context/AuthContext";
 import { useIncidents } from "../context/IncidentsContext";
 import { SourceLabel, StatusBadge, TypeBadge } from "./StatusBadge";
 import type { IncidentStatus, Zone } from "../types";
@@ -22,10 +23,12 @@ interface ZoneDetailPanelProps {
 }
 
 export function ZoneDetailPanel({ zone, summary, onClose }: ZoneDetailPanelProps) {
+  const { user } = useAuth();
   const { unit, applyIncidentUpdate } = useIncidents();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [noteById, setNoteById] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
+  const canUpdateStatus = user?.role === "KEAMANAN" || user?.role === "TIM_KTR";
 
   const incidents = summary?.incidents ?? [];
   const criticalStatus = summary?.criticalStatus ?? "selesai";
@@ -163,50 +166,58 @@ export function ZoneDetailPanel({ zone, summary, onClose }: ZoneDetailPanelProps
                 </div>
               )}
 
-              <div className="field" style={{ marginBottom: 8 }}>
-                <label htmlFor={`note-${inc.id}`} style={{ fontSize: 12 }}>
-                  Catatan tindakan (opsional)
-                </label>
-                <input
-                  id={`note-${inc.id}`}
-                  type="text"
-                  className="input"
-                  style={{ minHeight: 34, padding: "4px 10px", fontSize: 12.5, backgroundColor: "var(--bg-surface)" }}
-                  maxLength={180}
-                  value={noteById[inc.id] ?? ""}
-                  onChange={(e) => setNoteById((prev) => ({ ...prev, [inc.id]: e.target.value }))}
-                  placeholder="Contoh: Petugas telah menegur secara persuasif."
-                />
-              </div>
+              {canUpdateStatus ? (
+                <>
+                  <div className="field" style={{ marginBottom: 8 }}>
+                    <label htmlFor={`note-${inc.id}`} style={{ fontSize: 12 }}>
+                      Catatan tindakan (opsional)
+                    </label>
+                    <input
+                      id={`note-${inc.id}`}
+                      type="text"
+                      className="input"
+                      style={{ minHeight: 34, padding: "4px 10px", fontSize: 12.5, backgroundColor: "var(--bg-surface)" }}
+                      maxLength={180}
+                      value={noteById[inc.id] ?? ""}
+                      onChange={(e) => setNoteById((prev) => ({ ...prev, [inc.id]: e.target.value }))}
+                      placeholder="Contoh: Petugas telah menegur secara persuasif."
+                    />
+                  </div>
 
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                {(inc.status === "OPEN" || inc.status_3d === "baru") && (
-                  <button
-                    type="button"
-                    className="btn btn-warn"
-                    style={{ minHeight: 34, padding: "4px 12px", fontSize: 12.5 }}
-                    disabled={busyId === inc.id}
-                    onClick={() =>
-                      handleAction(inc.id, "ditangani", "Petugas keamanan menuju lokasi untuk penanganan.")
-                    }
-                  >
-                    <Clock size={14} strokeWidth={1.6} aria-hidden="true" />
-                    Tandai Ditangani
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  style={{ minHeight: 34, padding: "4px 12px", fontSize: 12.5 }}
-                  disabled={busyId === inc.id}
-                  onClick={() =>
-                    handleAction(inc.id, "selesai", "Pelanggar telah diarahkan keluar kawasan rumah sakit.")
-                  }
-                >
-                  <CheckCircle2 size={14} strokeWidth={1.6} aria-hidden="true" />
-                  Selesai
-                </button>
-              </div>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    {(inc.status === "OPEN" || inc.status_3d === "baru") && (
+                      <button
+                        type="button"
+                        className="btn btn-warn"
+                        style={{ minHeight: 34, padding: "4px 12px", fontSize: 12.5 }}
+                        disabled={busyId === inc.id}
+                        onClick={() =>
+                          handleAction(inc.id, "ditangani", "Petugas keamanan menuju lokasi untuk penanganan.")
+                        }
+                      >
+                        <Clock size={14} strokeWidth={1.6} aria-hidden="true" />
+                        Tandai Ditangani
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      style={{ minHeight: 34, padding: "4px 12px", fontSize: 12.5 }}
+                      disabled={busyId === inc.id}
+                      onClick={() =>
+                        handleAction(inc.id, "selesai", "Pelanggar telah diarahkan keluar kawasan rumah sakit.")
+                      }
+                    >
+                      <CheckCircle2 size={14} strokeWidth={1.6} aria-hidden="true" />
+                      Selesai
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div style={{ fontSize: 12, color: "var(--ink-muted)" }}>
+                  Tindak lanjut status SLA dikelola oleh Regu Keamanan atau Tim KTR.
+                </div>
+              )}
             </article>
           ))}
         </div>

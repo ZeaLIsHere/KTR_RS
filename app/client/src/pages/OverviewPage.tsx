@@ -178,7 +178,7 @@ export function OverviewPage() {
             <QrCode size={16} strokeWidth={1.5} aria-hidden="true" />
             Buka kanal laporan QR
           </Link>
-          <Link to="/satpam" className="btn btn-secondary">
+          <Link to="/petugas/satpam" className="btn btn-secondary">
             <ShieldAlert size={16} strokeWidth={1.5} aria-hidden="true" />
             Piket keamanan
           </Link>
