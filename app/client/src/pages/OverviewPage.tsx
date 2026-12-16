@@ -395,11 +395,7 @@ export function OverviewPage() {
                         </span>
                       )}
                     </td>
-                    <td>
-                      {z.sensor_aktif
-                        ? "QR anonim + sensor PM2.5/VOC non-kamera"
-                        : "QR anonim + patroli staf"}
-                    </td>
+                    <td>QR anonim + laporan staf</td>
                     <td>
                       <div style={{ display: "flex", gap: 8 }}>
                         <button

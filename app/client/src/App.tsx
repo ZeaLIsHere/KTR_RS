@@ -4,7 +4,6 @@ import { IncidentsProvider } from "./context/IncidentsContext";
 import { DashboardPage } from "./pages/DashboardPage";
 import { LaporPage } from "./pages/LaporPage";
 import { OverviewPage } from "./pages/OverviewPage";
-import { PatroliPage } from "./pages/PatroliPage";
 import { QrPosterPage } from "./pages/QrPosterPage";
 import { SatpamPage } from "./pages/SatpamPage";
 
@@ -21,9 +20,7 @@ export function App() {
                 <Routes>
                   <Route path="/" element={<OverviewPage />} />
                   <Route path="/satpam" element={<SatpamPage />} />
-                  <Route path="/patroli" element={<PatroliPage />} />
                   <Route path="/dashboard" element={<DashboardPage />} />
-                  <Route path="/antrean" element={<Navigate to="/patroli" replace />} />
                   <Route path="/qr-poster" element={<QrPosterPage />} />
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>

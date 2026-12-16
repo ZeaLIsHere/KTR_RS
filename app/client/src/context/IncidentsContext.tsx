@@ -12,7 +12,7 @@ import { api, apiUrl } from "../api";
 import type { Incident, Zone } from "../types";
 import { summarizeZones, type ZoneAlertSummary } from "../utils/zoneStatus";
 
-export type StaffUnit = "KEAMANAN" | "PKRS_KEBERSIHAN" | "TIM_KTR" | "SIMRS";
+export type StaffUnit = "KEAMANAN" | "STAF_POLI" | "TIM_KTR";
 
 interface IncidentsContextValue {
   zones: Zone[];

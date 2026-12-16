@@ -46,14 +46,14 @@ export function DashboardPage() {
               <div className="metric-sub">Dari laporan masuk hingga ACK</div>
             </div>
             <div className="metric-tile">
-              <div className="metric-label">Temuan puntung patroli</div>
-              <div className="metric-value">{data.summary.totalPuntung}</div>
-              <div className="metric-sub">Dari {data.summary.totalPatroli} pemeriksaan shift</div>
+              <div className="metric-label">Total laporan tercatat</div>
+              <div className="metric-value">{data.summary.totalInsiden}</div>
+              <div className="metric-sub">Seluruh kanal &amp; zona RS</div>
             </div>
             <div className="metric-tile">
-              <div className="metric-label">Rujukan berhenti merokok</div>
-              <div className="metric-value">{data.summary.totalRujukanPkrs}</div>
-              <div className="metric-sub">Dari {data.summary.totalSkriningPkrs} skrining keluarga</div>
+              <div className="metric-label">Insiden aktif saat ini</div>
+              <div className="metric-value">{data.summary.insidenAktif}</div>
+              <div className="metric-sub">Menunggu / sedang ditangani</div>
             </div>
           </div>
 

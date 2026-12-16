@@ -40,7 +40,7 @@ export function SourceLabel({ sumber }: { sumber: IncidentSource }) {
       return "QR anonim";
     case "STAF_POLI":
       return "Staf poli";
-    case "SENSOR_UDARA":
-      return "Sensor PM2.5/VOC";
+    default:
+      return "Laporan zona";
   }
 }

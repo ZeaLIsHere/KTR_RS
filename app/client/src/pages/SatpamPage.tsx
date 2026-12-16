@@ -6,7 +6,6 @@ import {
   ShieldAlert,
   Volume2,
   VolumeX,
-  Wind,
 } from "lucide-react";
 import { api, apiUrl } from "../api";
 import { SourceLabel, StatusBadge, TypeBadge } from "../components/StatusBadge";
@@ -48,12 +47,10 @@ export function SatpamPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
 
-  // Staff quick input & enclosed room sensor controls
+  // Staff quick input controls
   const [staffZona, setStaffZona] = useState("POLI_KIA_L1");
   const [staffJenis, setStaffJenis] = useState<ViolationType>("ROKOK");
   const [staffNote, setStaffNote] = useState("");
-  const [pm25Value, setPm25Value] = useState("86");
-  const [vocValue, setVocValue] = useState("680");
 
   const soundRef = useRef(soundEnabled);
   soundRef.current = soundEnabled;
@@ -108,20 +105,6 @@ export function SatpamPage() {
       setStaffNote("");
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Gagal mencatat laporan staf.");
-    }
-  }
-
-  async function handleSensorTrigger(e: React.FormEvent) {
-    e.preventDefault();
-    setError("");
-    try {
-      await api.triggerSensorThreshold({
-        kode_zona: "TOILET_TANGGA_L1",
-        pm25: Number(pm25Value),
-        voc: Number(vocValue),
-      });
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Gagal membaca ambang sensor.");
     }
   }
 
@@ -301,110 +284,66 @@ export function SatpamPage() {
         )}
       </div>
 
-      <div className="grid-2" style={{ marginBottom: 20 }}>
-        <div className="card">
-          <h2 className="card-title">
-            <ShieldAlert size={16} strokeWidth={1.5} color="var(--ink-muted)" aria-hidden="true" />
-            Input cepat staf poli / kebersihan
-          </h2>
-          <form className="form-stack" onSubmit={handleStaffSubmit}>
-            <div className="field">
-              <label htmlFor="staff-zona">Zona Kejadian</label>
-              <select
-                id="staff-zona"
-                className="select"
-                value={staffZona}
-                onChange={(e) => setStaffZona(e.target.value)}
-              >
-                {zones.map((z) => (
-                  <option key={z.kode} value={z.kode}>
-                    {z.nama} ({z.lantai})
-                  </option>
-                ))}
-              </select>
-            </div>
-            <fieldset className="radio-fieldset">
-              <legend>Jenis Pelanggaran</legend>
-              <label className="radio-card" htmlFor="staf-rokok">
-                <input
-                  id="staf-rokok"
-                  type="radio"
-                  name="staffJenis"
-                  checked={staffJenis === "ROKOK"}
-                  onChange={() => setStaffJenis("ROKOK")}
-                />
-                <span>Rokok Konvensional</span>
-              </label>
-              <label className="radio-card" htmlFor="staf-vape">
-                <input
-                  id="staf-vape"
-                  type="radio"
-                  name="staffJenis"
-                  checked={staffJenis === "VAPE"}
-                  onChange={() => setStaffJenis("VAPE")}
-                />
-                <span>Vape / Elektrik</span>
-              </label>
-            </fieldset>
-            <div className="field">
-              <label htmlFor="staff-note">Keterangan Situasi</label>
+      <div className="card" style={{ marginBottom: 20 }}>
+        <h2 className="card-title">
+          <ShieldAlert size={16} strokeWidth={1.5} color="var(--ink-muted)" aria-hidden="true" />
+          Input cepat staf poli / kebersihan
+        </h2>
+        <form className="form-stack" onSubmit={handleStaffSubmit}>
+          <div className="field">
+            <label htmlFor="staff-zona">Zona Kejadian</label>
+            <select
+              id="staff-zona"
+              className="select"
+              value={staffZona}
+              onChange={(e) => setStaffZona(e.target.value)}
+            >
+              {zones.map((z) => (
+                <option key={z.kode} value={z.kode}>
+                  {z.nama} ({z.lantai})
+                </option>
+              ))}
+            </select>
+          </div>
+          <fieldset className="radio-fieldset">
+            <legend>Jenis Pelanggaran</legend>
+            <label className="radio-card" htmlFor="staf-rokok">
               <input
-                id="staff-note"
-                type="text"
-                className="input"
-                maxLength={160}
-                value={staffNote}
-                onChange={(e) => setStaffNote(e.target.value)}
-                placeholder="Contoh: Pengunjung merokok di tangga darurat."
+                id="staf-rokok"
+                type="radio"
+                name="staffJenis"
+                checked={staffJenis === "ROKOK"}
+                onChange={() => setStaffJenis("ROKOK")}
               />
-            </div>
-            <button type="submit" className="btn btn-primary">
-              Catat &amp; Panggil Piket Keamanan
-            </button>
-          </form>
-        </div>
-
-        <div className="card">
-          <h2 className="card-title">
-            <Wind size={16} strokeWidth={1.5} color="var(--ink-muted)" aria-hidden="true" />
-            Sensor udara non-kamera (ruang tertutup)
-          </h2>
-          <p style={{ margin: "0 0 12px", fontSize: 13.5, color: "var(--ink-secondary)" }}>
-            Alternatif etis pengganti CCTV pengenalan wajah pada Toilet &amp; Tangga Darurat Timur. Hanya
-            membaca ambang batas partikel PM2.5 (&ge; 35 &mu;g/m&sup3;) dan VOC tanpa merekam citra.
-          </p>
-          <form className="form-stack" onSubmit={handleSensorTrigger}>
-            <div className="grid-2">
-              <div className="field">
-                <label htmlFor="pm25-input">Konsentrasi PM2.5 (&mu;g/m&sup3;)</label>
-                <input
-                  id="pm25-input"
-                  type="text"
-                  inputMode="numeric"
-                  className="input mono"
-                  value={pm25Value}
-                  onChange={(e) => setPm25Value(e.target.value)}
-                  required
-                />
-              </div>
-              <div className="field">
-                <label htmlFor="voc-input">Indeks VOC (ppb)</label>
-                <input
-                  id="voc-input"
-                  type="text"
-                  inputMode="numeric"
-                  className="input mono"
-                  value={vocValue}
-                  onChange={(e) => setVocValue(e.target.value)}
-                  required
-                />
-              </div>
-            </div>
-            <button type="submit" className="btn btn-secondary">
-              Kirim Sinyal Ambang Sensor ke Piket
-            </button>
-          </form>
-        </div>
+              <span>Rokok Konvensional</span>
+            </label>
+            <label className="radio-card" htmlFor="staf-vape">
+              <input
+                id="staf-vape"
+                type="radio"
+                name="staffJenis"
+                checked={staffJenis === "VAPE"}
+                onChange={() => setStaffJenis("VAPE")}
+              />
+              <span>Vape / Elektrik</span>
+            </label>
+          </fieldset>
+          <div className="field">
+            <label htmlFor="staff-note">Keterangan Situasi</label>
+            <input
+              id="staff-note"
+              type="text"
+              className="input"
+              maxLength={160}
+              value={staffNote}
+              onChange={(e) => setStaffNote(e.target.value)}
+              placeholder="Contoh: Pengunjung merokok di tangga darurat."
+            />
+          </div>
+          <button type="submit" className="btn btn-primary">
+            Catat &amp; Panggil Piket Keamanan
+          </button>
+        </form>
       </div>
 
       <div className="card">

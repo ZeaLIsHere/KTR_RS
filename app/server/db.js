@@ -75,33 +75,6 @@ function createDatabase(dbPath = path.join(__dirname, "ktr.db")) {
       tindak_lanjut TEXT NOT NULL DEFAULT ''
     );
 
-    CREATE TABLE IF NOT EXISTS patrol_logs (
-      id TEXT PRIMARY KEY,
-      kode_zona TEXT NOT NULL REFERENCES zones(kode),
-      shift TEXT NOT NULL,
-      temuan_puntung INTEGER NOT NULL DEFAULT 0,
-      bau_asap INTEGER NOT NULL DEFAULT 0,
-      catatan TEXT NOT NULL DEFAULT '',
-      created_at TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS pkrs_referrals (
-      id TEXT PRIMARY KEY,
-      poli TEXT NOT NULL,
-      paparan_rumah INTEGER NOT NULL DEFAULT 1,
-      rujukan_konseling INTEGER NOT NULL DEFAULT 1,
-      created_at TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS simrs_reminders (
-      id TEXT PRIMARY KEY,
-      kode_antrean TEXT NOT NULL,
-      poli TEXT NOT NULL,
-      kanal TEXT NOT NULL,
-      pesan_ktr INTEGER NOT NULL DEFAULT 1,
-      created_at TEXT NOT NULL
-    );
-
     CREATE TABLE IF NOT EXISTS privacy_audit_logs (
       id TEXT PRIMARY KEY,
       event_type TEXT NOT NULL,
@@ -165,9 +138,9 @@ function seedInitialData(db) {
       {
         id: "INC-20261204-003",
         kode_zona: "TOILET_TANGGA_L1",
-        sumber: "SENSOR_UDARA",
+        sumber: "STAF_POLI",
         jenis: "VAPE",
-        catatan: "Lonjakan partikel PM2.5 (78 ug/m3) & VOC terdeteksi pada bilik tangga darurat.",
+        catatan: "Petugas kebersihan melaporkan bau uap vape di area tangga darurat timur.",
         status: "CLOSED",
         created_at: new Date(now - 18 * hour).toISOString(),
         ack_at: new Date(now - 18 * hour + 210 * 1000).toISOString(),
@@ -219,35 +192,12 @@ function seedInitialData(db) {
       );
     }
 
-    const insertPatrol = db.prepare(`
-      INSERT INTO patrol_logs (id, kode_zona, shift, temuan_puntung, bau_asap, catatan, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `);
-    insertPatrol.run("PAT-001", "POLI_KIA_L1", "Pagi", 0, 0, "Area bersih, rambu KTR terpasang baik.", new Date(now - 4 * hour).toISOString());
-    insertPatrol.run("PAT-002", "POLI_ANAK_L1", "Pagi", 0, 0, "Nol puntung di ruang tunggu anak.", new Date(now - 3 * hour).toISOString());
-    insertPatrol.run("PAT-003", "LOBI_KELUARGA_L1", "Siang", 1, 1, "Ditemukan 1 puntung dekat pot taman luar.", new Date(now - 2 * hour).toISOString());
-
-    const insertPkrs = db.prepare(`
-      INSERT INTO pkrs_referrals (id, poli, paparan_rumah, rujukan_konseling, created_at)
-      VALUES (?, ?, ?, ?, ?)
-    `);
-    insertPkrs.run("PKRS-001", "Poli Kebidanan & KIA", 1, 1, new Date(now - 24 * hour).toISOString());
-    insertPkrs.run("PKRS-002", "Poli Anak & Imunisasi", 1, 1, new Date(now - 5 * hour).toISOString());
-    insertPkrs.run("PKRS-003", "Poli Kebidanan & KIA", 1, 0, new Date(now - 2 * hour).toISOString());
-
-    const insertSimrs = db.prepare(`
-      INSERT INTO simrs_reminders (id, kode_antrean, poli, kanal, pesan_ktr, created_at)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `);
-    insertSimrs.run("SIM-001", "KIA-042", "Poli Kebidanan & KIA", "WhatsApp & Tiket Antrean", 1, new Date(now - 3 * hour).toISOString());
-    insertSimrs.run("SIM-002", "ANK-118", "Poli Anak & Imunisasi", "Tiket Antrean Daring", 1, new Date(now - 1 * hour).toISOString());
-
     const insertAudit = db.prepare(`
       INSERT INTO privacy_audit_logs (id, event_type, kode_zona, detail, created_at)
       VALUES (?, ?, ?, ?, ?)
     `);
     insertAudit.run("AUD-001", "ZERO_PII_PASS", "LOBI_KELUARGA_L1", "Laporan QR diterima tanpa IP, identitas, atau lampiran citra.", new Date(now - 52 * hour).toISOString());
-    insertAudit.run("AUD-002", "SENSOR_NON_CAM", "TOILET_TANGGA_L1", "Alert PM2.5/VOC diproses tanpa kamera atau identifikasi wajah.", new Date(now - 18 * hour).toISOString());
+    insertAudit.run("AUD-002", "ZERO_PII_PASS", "POLI_ANAK_L1", "Laporan QR diterima tanpa IP, identitas, atau lampiran citra.", new Date(now - 30 * hour).toISOString());
   }
 }
 

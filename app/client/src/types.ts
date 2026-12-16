@@ -1,7 +1,7 @@
 export type ViolationType = "ROKOK" | "VAPE";
 export type IncidentStatus = "OPEN" | "ACK" | "ESCALATED" | "CLOSED";
 export type Status3D = "baru" | "ditangani" | "selesai";
-export type IncidentSource = "QR_ANONIM" | "STAF_POLI" | "SENSOR_UDARA";
+export type IncidentSource = "QR_ANONIM" | "STAF_POLI";
 
 export interface Zone {
   kode: string;
@@ -11,7 +11,6 @@ export interface Zone {
   lantai_num: number;
   kategori: string;
   prioritas: number;
-  sensor_aktif: number;
 }
 
 export interface Incident {
@@ -41,34 +40,6 @@ export interface Incident {
   tindak_lanjut: string;
 }
 
-export interface SimrsReminder {
-  id: string;
-  kode_antrean: string;
-  poli: string;
-  kanal: string;
-  pesan_ktr: number;
-  created_at: string;
-}
-
-export interface PatrolLog {
-  id: string;
-  kode_zona: string;
-  nama_zona: string;
-  shift: string;
-  temuan_puntung: number;
-  bau_asap: number;
-  catatan: string;
-  created_at: string;
-}
-
-export interface PkrsReferral {
-  id: string;
-  poli: string;
-  paparan_rumah: number;
-  rujukan_konseling: number;
-  created_at: string;
-}
-
 export interface PrivacyAuditLog {
   id: string;
   event_type: string;
@@ -94,11 +65,6 @@ export interface AnalyticsResponse {
     slaCompliancePct: number;
     avgSlaSeconds: number;
     slaTargetSeconds: number;
-    totalPatroli: number;
-    totalPuntung: number;
-    totalSkriningPkrs: number;
-    totalRujukanPkrs: number;
-    totalPengingatSimrs: number;
   };
   byZone: ZoneStat[];
   hourlyCounts: Array<{ hour: number; count: number }>;

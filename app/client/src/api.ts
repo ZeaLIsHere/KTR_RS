@@ -2,9 +2,6 @@ import type {
   AnalyticsResponse,
   Incident,
   IncidentStatus,
-  PatrolLog,
-  PkrsReferral,
-  SimrsReminder,
   ViolationType,
   Zone,
 } from "./types";
@@ -52,12 +49,6 @@ export const api = {
       body: JSON.stringify({ ...payload, sumber: "STAF_POLI" }),
     }),
 
-  triggerSensorThreshold: (payload: { kode_zona: string; pm25: number; voc: number }) =>
-    requestJson<{ incident: Incident }>("/api/incidents/sensor", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    }),
-
   updateIncidentStatus: (
     id: string,
     status: IncidentStatus | "ditangani" | "selesai",
@@ -67,37 +58,6 @@ export const api = {
     requestJson<{ incident: Incident }>(`/api/incidents/${encodeURIComponent(id)}/status`, {
       method: "PATCH",
       body: JSON.stringify({ status, tindak_lanjut, ditangani_oleh }),
-    }),
-
-  getReminders: () => requestJson<{ reminders: SimrsReminder[] }>("/api/simrs/reminders"),
-  registerQueue: (payload: { poli: string; kanal: string }) =>
-    requestJson<{ reminder: SimrsReminder; pesan_terkirim: string }>("/api/simrs/register", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    }),
-
-  getPatrolLogs: () => requestJson<{ logs: PatrolLog[] }>("/api/patrol"),
-  createPatrolLog: (payload: {
-    kode_zona: string;
-    shift: string;
-    temuan_puntung: number;
-    bau_asap: boolean;
-    catatan: string;
-  }) =>
-    requestJson<{ log: PatrolLog }>("/api/patrol", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    }),
-
-  getPkrsReferrals: () => requestJson<{ referrals: PkrsReferral[] }>("/api/pkrs"),
-  createPkrsReferral: (payload: {
-    poli: string;
-    paparan_rumah: boolean;
-    rujukan_konseling: boolean;
-  }) =>
-    requestJson<{ referral: PkrsReferral }>("/api/pkrs", {
-      method: "POST",
-      body: JSON.stringify(payload),
     }),
 
   getAnalytics: () => requestJson<AnalyticsResponse>("/api/analytics"),

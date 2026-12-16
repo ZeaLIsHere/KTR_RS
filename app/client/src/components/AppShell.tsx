@@ -3,7 +3,6 @@ import { NavLink } from "react-router-dom";
 import {
   Activity,
   BarChart3,
-  ClipboardCheck,
   QrCode,
   ShieldAlert,
   Lock,
@@ -13,15 +12,13 @@ import { useIncidents, type StaffUnit } from "../context/IncidentsContext";
 
 const UNIT_LABELS: Record<StaffUnit, { title: string; shift: string }> = {
   KEAMANAN: { title: "Regu Piket Keamanan", shift: "Pos Utama" },
-  PKRS_KEBERSIHAN: { title: "Unit PKRS & Kebersihan", shift: "Poli KIA & Anak" },
+  STAF_POLI: { title: "Staf Poli & Kebersihan", shift: "Poli KIA & Anak" },
   TIM_KTR: { title: "Tim KTR & Manajemen IT", shift: "Evaluasi" },
-  SIMRS: { title: "Loket Pendaftaran SIMRS", shift: "Antrean Daring" },
 };
 
 const NAV_ITEMS = [
   { to: "/", label: "Dashboard", icon: Activity, showBadge: true },
   { to: "/satpam", label: "Piket keamanan & SLA", icon: ShieldAlert, showBadge: true },
-  { to: "/patroli", label: "Patroli, PKRS & SIMRS", icon: ClipboardCheck, showBadge: false },
   { to: "/dashboard", label: "Analitik & audit KTR", icon: BarChart3, showBadge: false },
   { to: "/qr-poster", label: "Poster QR zona", icon: QrCode, showBadge: false },
 ];
